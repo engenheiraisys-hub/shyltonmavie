@@ -196,7 +196,7 @@ function calcular(p){
    propostas, contratos, clientes, parceiros, equipe e financeiro só para o adm.
    Fora dela: modo demonstração no navegador (localStorage). */
 var LS="sm-sistema-v1";
-var COLS_ADM=["propostas","clientes","contratos","producoes","financeiro","parceiros","tarefas","agenda","equipe","avisos","config","time","pedidos","orcamentos","lembretes"]; /* lembretes = e-mails já enviados (nº do recibo) */
+var COLS_ADM=["propostas","clientes","contratos","producoes","financeiro","parceiros","tarefas","agenda","equipe","avisos","config","time","pedidos","orcamentos","lembretes","referencias"]; /* lembretes = e-mails já enviados (nº do recibo); referencias = imagens do moodboard (só o adm) */
 var COLS_COLAB=["tarefas","agenda","parceiros","producoes","time"];
 var Store={
   modo:"carregando",db:null,dados:{},ouvintes:[],carregado:{},assinadas:"",
@@ -409,6 +409,9 @@ function entrar(papel,membroId,nome){
 }
 /* Área do cliente (pedido da Isys, 2026-11-15): no banco, tudo vem da função area_cliente, já filtrado.
    Os documentos (contrato e proposta) leem do Store: ele recebe só o que veio da função. */
+/* Moodboard liberado para a equipe da produção (2026-12-04): o colaborador não lê a coleção de referências; a função
+   mood_equipe devolve só as do moodboard, se ele está na equipe da produção e o adm liberou. */
+function moodEquipeDb(pid){return SB.rpc("mood_equipe",{pid:pid}).then(function(r){okSb(r);return Array.isArray(r.data)?r.data:[];});}
 function areaClienteDb(){
   return SB.rpc("area_cliente").then(function(r){
     okSb(r);var d=r.data||null;
@@ -551,9 +554,9 @@ function criarAcesso(email,senha){
 function ehAdm(){return Sessao.papel==="adm"&&!Sessao.previa;}
 
 /* ---------- rotas ---------- */
-var NAV=[["inicio","Início"],["producoes","Produções"],["tarefas","Tarefas"],["calendario","Calendário"],["clientes","Clientes"],["equipe","Equipe"],["parceiros","Parceiros"],["financeiro","Financeiro"],["propostas","Propostas"],["contratos","Contratos"],["ajustes","Ajustes"]];
+var NAV=[["inicio","Início"],["producoes","Produções"],["tarefas","Tarefas"],["calendario","Calendário"],["clientes","Clientes"],["equipe","Equipe"],["parceiros","Parceiros"],["referencias","Referências"],["financeiro","Financeiro"],["propostas","Propostas"],["contratos","Contratos"],["ajustes","Ajustes"]];
 var DO_COLAB=["producoes","tarefas","calendario","parceiros"];
-var PAI={proposta:"propostas",contrato:"contratos",producao:"producoes",revisao:"contratos"};
+var PAI={proposta:"propostas",contrato:"contratos",producao:"producoes",revisao:"contratos",moodboard:"producoes"};
 SIS.mod={};
 var vista=null;
 function rotaAtual(){return (location.hash||"").slice(1);}
@@ -566,7 +569,7 @@ function extras(){
   function css(href){return new Promise(function(ok){var l=document.createElement("link");l.rel="stylesheet";l.href=href;l.onload=ok;l.onerror=ok;document.head.appendChild(l);});}
   function js(src){return new Promise(function(ok,erro){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=erro;document.body.appendChild(s);});}
   css("https://fonts.googleapis.com/css2?family=Lexend:wght@200;300;400;500;600&family=Lexend+Exa:wght@300;600&display=swap");
-  extrasP=Promise.all([css("sistema.css?v=8650bf9d"),js("sis-docs.js?v=c05fedde"),js("sis-modulos.js?v=012b1b6a")]);
+  extrasP=Promise.all([css("sistema.css?v=09a955f3"),js("sis-docs.js?v=f0cddfba"),js("sis-modulos.js?v=fc103f3b")]);
   extrasP.catch(function(){extrasP=null;});
   return extrasP;
 }
@@ -621,6 +624,7 @@ var ICO={
   clientes:'<circle cx="12" cy="8" r="4"/><path d="M4 20.5c0-4.3 3.6-7 8-7s8 2.7 8 7"/>',
   calendario:'<rect x="3.5" y="5" width="17" height="15.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   parceiros:'<path d="M10.5 13.5a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1 1"/><path d="M13.5 10.5a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1-1"/>',
+  referencias:'<rect x="3.5" y="3.5" width="9" height="10"/><rect x="14.5" y="3.5" width="6" height="6"/><rect x="14.5" y="11.5" width="6" height="9"/><rect x="3.5" y="15.5" width="9" height="5"/>',
   tarefas:'<rect x="3.5" y="3.5" width="17" height="17"/><path d="M8 12.5l3 3 5.5-6"/>',
   equipe:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20.5c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.6c2.1.8 3.5 2.8 3.5 5.9"/>',
   ajustes:'<path d="M3.5 7h10M18.5 7h2M3.5 17h2M10.5 17h10"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
@@ -866,6 +870,7 @@ function campo(c,v){
     var tipo=c.t==="money"||c.t==="pct"?"text":(c.t||"text"),extra="";
     if(c.t==="money"||c.t==="pct")extra=' inputmode="decimal" data-num="1"';
     if(c.t==="number")extra=' step="any" inputmode="decimal" data-num="1"';
+    if(c.lista)extra+=' list="'+esc(c.lista)+'"'+(c.max?' maxlength="'+c.max+'"':''); /* sugestões (datalist) com texto livre */
     var val=(c.t==="money"&&v!==""&&v!=null)?fmtValor(v):v;
     inp='<input id="'+id+'" type="'+tipo+'" data-k="'+c.k+'" value="'+esc(val)+'"'+extra+req+dis+' placeholder="'+esc(c.ph||"")+'"'+(c.ac?' autocomplete="'+c.ac+'"':'')+'>';
   }
@@ -1161,14 +1166,17 @@ SIS.ligarTipoCliente=function(d){ligarTipoCliente(d,false);};
 /* CEP preenche o endereço (2026-11-23, pedido da Isys): com 8 números busca no ViaCEP e preenche rua, bairro, cidade e estado;
    o cursor vai para o primeiro que falta (normalmente o Número). Vale no cadastro pelo link e nas janelas de cliente e parceiro.
    Só muda campos ao digitar o CEP (abrir um cadastro não mexe em nada). CEP inexistente ou sem internet: aviso e preenchimento à mão. */
-function ligarCep(raiz){
-  var cep=$('[data-k="cep"]',raiz);if(!cep||cep.getAttribute("data-cep"))return;
+function ligarCep(raiz,pre){ /* pre: prefixo das chaves (ex.: "localProd." no local da produção da proposta) */
+  pre=pre||"";
+  var cep=$('[data-k="'+pre+'cep"]',raiz);if(!cep||cep.getAttribute("data-cep"))return;
   cep.setAttribute("data-cep","1");cep.setAttribute("inputmode","numeric");cep.setAttribute("maxlength","9");
   var ultimo="";
-  function campo(k){return $('[data-k="'+k+'"]',raiz);}
+  function campo(k){return $('[data-k="'+pre+k+'"]',raiz);}
   function por(k,v){var i=campo(k);if(!i)return;
     if(v){i.value=v;i.setAttribute("data-do-cep","1");i.setAttribute("aria-invalid","false");}
     else if(i.getAttribute("data-do-cep")){i.value="";i.removeAttribute("data-do-cep");} /* CEP trocado: limpa só o que veio do CEP anterior */
+    else return;
+    i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true})); /* telas que guardam ao digitar (proposta) */
   }
   function buscar(){
     var n=cep.value.replace(/\D/g,"").slice(0,8);
@@ -1188,6 +1196,7 @@ function ligarCep(raiz){
 
 /* ---------- páginas públicas de cadastro (link compartilhável) ---------- */
 var UFS="AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+SIS.UFS=UFS;SIS.ligarCep=ligarCep;
 /* Cadastro pelo link: mesmo visual da área restrita (página branca, blocos cinza com ícone no título,
    campos .fgrid alinhados, botão escuro); sem texto de apresentação (pedido da Isys, 2026-11-09) */
 /* Política de Privacidade e Termos de Uso (2026-11-17): abrem em outra aba para não perder o que já foi preenchido */
@@ -1263,11 +1272,11 @@ function ambPub(n){
    O navegador reduz cada foto (lado maior até 2000 px, JPEG) e envia para a pasta privada "arquivos", em pedidos/.
    Quem envia não lê nada; o adm vê as fotos na proposta (campo fotos). */
 var MAX_FOTOS=20,MAX_LADO_FOTO=2000;
-function reduzirFoto(f,url){
+function reduzirFoto(f,url,lado){
   return new Promise(function(ok){
     var img=new Image();
     img.onload=function(){
-      var w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,MAX_LADO_FOTO/Math.max(w,h));
+      var w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,(lado||MAX_LADO_FOTO)/Math.max(w,h));
       if(k===1&&f.type==="image/jpeg"&&f.size<=15e5){ok(f);return;}
       var c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
       var x=c.getContext("2d");x.fillStyle="#FFFFFF";x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality="high";x.drawImage(img,0,0,c.width,c.height);
@@ -1288,6 +1297,30 @@ function subirFotoPedido(x){
       .catch(function(){reg.nota="não foi possível enviar";return reg;});
   });
 }
+/* Referências do moodboard (2026-12-04): imagem em JPEG (lado 2000, para o PDF) e miniatura (lado 480, para as listas),
+   na pasta referencias/ (só o adm lê e envia). Devolve {nome,tam,id,tipo,mini} como S.subir. */
+function subirReferencia(f){
+  var reg={nome:limpo(f.name,80)||"imagem.jpg",tam:f.size};
+  if(!(Sessao.supa&&SB)){reg.nota="só o nome (modo demonstração)";return Promise.resolve(reg);}
+  var url=URL.createObjectURL(f),base="referencias/"+uid();
+  function enviar(b,c){return SB.storage.from("arquivos").upload(c,b,{contentType:"image/jpeg",upsert:false}).then(okSb);}
+  return Promise.all([reduzirFoto(f,url),reduzirFoto(f,url,480)]).then(function(bs){
+    URL.revokeObjectURL(url);
+    if(!bs[0]){reg.nota="formato não aceito";return reg;}
+    return enviar(bs[0],base+".jpg").then(function(){
+      reg.id="sb:"+base+".jpg";reg.tipo="image/jpeg";reg.tam=bs[0].size;
+      return bs[1]?enviar(bs[1],base+"-p.jpg").then(function(){reg.mini="sb:"+base+"-p.jpg";},function(){}):null;
+    }).then(function(){return reg;},function(){reg.nota="não foi possível enviar";return reg;});
+  });
+}
+/* Apaga da pasta privada os arquivos de um registro (imagem e miniatura); falha aqui não impede apagar o registro */
+function apagarArq(a){
+  var cs=[caminhoSb(a),a&&a.mini?caminhoSb({id:a.mini}):""].filter(Boolean);
+  if(!cs.length||!SB)return Promise.resolve();
+  return SB.storage.from("arquivos").remove(cs).then(function(){},function(){});
+}
+/* Endereço já pronto de um arquivo (o da pasta privada é assinado na hora), para o moodboard e o PDF */
+function urlArqP(a){var c=caminhoSb(a);return c?linkSb(c).catch(function(){return "";}):Promise.resolve(urlArquivo(a));}
 /* Do link vem só o que o site gerou: no máximo 20 fotos, caminho pedidos/<id>.jpg */
 function fotosLink(l){
   return (Array.isArray(l)?l:[]).slice(0,MAX_FOTOS).map(function(f){
@@ -1451,6 +1484,7 @@ Object.assign(SIS,{
   campo:campo,campos:campos,lerCampos:lerCampos,validar:validar,modal:modal,modalForm:modalForm,confirmar:confirmar,fecharModal:fecharModal,erroGravar:erroGravar,
   TIPOS_CLI:TIPOS_CLI,ehPJ:ehPJ,tipoCli:tipoCli,CATS_PARC:CATS_PARC,nomeTipoCli:nomeTipoCli,
   subir:subir,urlArquivo:urlArquivo,linkArq:linkArq,imgArq:imgArq,bytesArq:bytesArq,temBytes:temBytes,salvarArquivo:salvarArquivo,logoSVG:logoSVG,
+  subirReferencia:subirReferencia,apagarArq:apagarArq,urlArqP:urlArqP,moodEquipeDb:moodEquipeDb,
   novaProposta:novaProposta,listaAmbientes:listaAmbientes,PAG_TIPOS:PAG_TIPOS,pagTipo:pagTipo,parcelasValor:parcelasValor,textoPagamento:textoPagamento,datasProposta:datasProposta,msgAdm:msgAdm,msgCliente:msgCliente,ligarPedido:ligarPedido
 });
 })();

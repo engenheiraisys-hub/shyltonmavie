@@ -31,7 +31,7 @@ var IK={
 };
 function ik(n,cl){return '<svg class="'+(cl||"ik")+'" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(IK[n]||S.ICO[n]||"")+'</svg>';}
 /* Ícone do título da página: o mesmo do item do menu (telas de detalhe usam o da lista) */
-var ICO_ROTA={proposta:"propostas",contrato:"contratos",producao:"producoes",cliente:"clientes",parceiro:"parceiros",membro:"equipe",revisao:"contratos",minhas:"producoes"};
+var ICO_ROTA={proposta:"propostas",contrato:"contratos",producao:"producoes",cliente:"clientes",parceiro:"parceiros",membro:"equipe",revisao:"contratos",minhas:"producoes",moodboard:"referencias"};
 function icoTela(){var r=(location.hash.split("/")[1]||"inicio").split("?")[0];r=ICO_ROTA[r]||r;return S.ICO[r]?ik(r):"";}
 /* Abas em pílula: [valor, rótulo, cor do ponto]; a contagem é preenchida em contarPil */
 function pilulas(lista,ativo,attr,rot){
@@ -234,6 +234,19 @@ M.proposta={render:function(m,id,vista){
     {k:"cliente.nome",r:"Nome do cliente",req:1},{k:"cliente.empresa",r:"Empresa ou projeto",ph:"Ex.: REVEEV"},
     {k:"cliente.codigo",r:"Código ou evento",ph:"Ex.: MT26"},{k:"cliente.local",r:"Localização",ph:"Cidade/UF"},
     {k:"cliente.telefone",r:"WhatsApp",t:"tel"},{k:"cliente.email",r:"E-mail",t:"email"}];}
+  /* Local da produção (2026-12-10, pedido da Isys): nome do local + endereço completo; o CEP preenche o resto (S.ligarCep).
+     Sai no Escopo da proposta, vira o "endereço da produção" do contrato e o local da produção criada pelo contrato. */
+  var END_K=["cep","endereco","numero","complemento","bairro","cidade","uf"];
+  function camposLocal(){ed.localProd=ed.localProd||{};return [
+    {k:"localNome",r:"Nome do local (opcional)",full:1,ph:"Ex.: CASACOR Santa Catarina, Loja Masotti, apartamento do cliente"},
+    {k:"localProd.cep",r:"CEP",ac:"postal-code"},{k:"localProd.endereco",r:"Rua / avenida"},{k:"localProd.numero",r:"Número"},{k:"localProd.complemento",r:"Complemento (se houver)"},
+    {k:"localProd.bairro",r:"Bairro"},{k:"localProd.cidade",r:"Cidade"},{k:"localProd.uf",r:"Estado",t:"select",o:[["","—"]].concat(S.UFS)}];}
+  function endCliente(){
+    var c=ed.clienteId?St.get("clientes",ed.clienteId):null;
+    if(!c||!S.enderecoCli(c)){S.toast(ed.clienteId?"O cliente ainda não tem endereço no cadastro.":"Vincule a proposta a um cliente cadastrado para usar o endereço dele.");return;}
+    END_K.forEach(function(k){ed.localProd[k]=c[k]||"";var i=$('[data-k="localProd.'+k+'"]',m);if(i){i.value=ed.localProd[k];i.removeAttribute("data-do-cep");}});
+    S.toast("Endereço do cliente copiado para o local da produção.");previa();
+  }
   /* Portfólio da proposta: produções do site (window.SM_PROJETOS, do index.html), até 6; sem marcar, entram 4 da categoria da finalidade */
   function portHTML(){
     var l=window.SM_PROJETOS||[],sel=ed.portfolio||[];
@@ -291,6 +304,8 @@ M.proposta={render:function(m,id,vista){
         '<div class="f f--full">Arquivos de projeto'+arquivosHTML()+'</div>'+
         ((ed.fotos||[]).length?'<div class="f f--full">Fotos do espaço<div class="miniaturas">'+ed.fotos.map(function(f){return S.linkArq(f,S.imgArq(f,f.nome))||'<span>'+esc(f.nome)+(f.nota?' · '+esc(f.nota):'')+'</span>';}).join("")+'</div></div>':'')+
         S.campos([{k:"mensagem",r:"Mensagem do cliente",t:"area",full:1}],ed)+'</div></section>'+
+      '<section class="ed__bloco" id="ed-local"><h2>'+ik("local")+'Local da produção<small>vai para a proposta e o contrato</small></h2><div class="fgrid">'+S.campos(camposLocal(),ed)+
+        '<p class="f--full loc__acoes"><button type="button" class="lnk" data-end-cli>'+ik("clientes")+'Usar o endereço do cliente</button></p></div></section>'+
       '<section class="ed__bloco"><h2>'+ik("ambiente")+'Ambientes</h2><div class="rep" id="ed-amb">'+ambHTML()+'</div><p style="margin-top:var(--s-12)"><button type="button" class="lnk" data-add-amb>'+ik("mais")+'Adicionar ambiente</button></p></section>'+
       '<section class="ed__bloco"><h2>'+ik("calc")+'Calculadora<small>valores-base em <a class="lnk" href="#adm/ajustes">Ajustes</a></small></h2><ul class="calc" id="ed-calc">'+calcHTML()+'</ul><div class="fgrid">'+S.campos([
         {k:"valor",r:"Valor da proposta (R$)",t:"money"},{k:"valorManual",r:"Usar valor manual (não recalcular)",t:"check"},
@@ -349,7 +364,7 @@ M.proposta={render:function(m,id,vista){
   function novoContrato(pid){
     var c=S.cfg().contrato;
     return St.salvar("contratos",null,{num:S.proxNum("contratos","C"),status:"rascunho",clienteId:ed.clienteId,propostaId:pid,criadoEm:S.agoraISO(),
-      campos:Object.assign({finalidade:ed.finalidade,ambientes:S.listaAmbientes(ed),enderecoServico:"",dataInicio:S.datasProposta(ed)[0]||"",dias:ed.dias,ajudantes:ed.ajudantes,dataDesmontagem:"",valor:ed.valor,
+      campos:Object.assign({finalidade:ed.finalidade,ambientes:S.listaAmbientes(ed),enderecoServico:S.localProposta(ed),dataInicio:S.datasProposta(ed)[0]||"",dias:ed.dias,ajudantes:ed.ajudantes,dataDesmontagem:"",valor:ed.valor,
         sinal:c.sinal,pagamentoOutro:"",pix:"",limiteDespesa:c.limiteDespesa,diaria:c.diaria,
         prazoConceito:c.prazoConceito,prazoAprovacao:c.prazoAprovacao,revisoes:c.revisoes,diasCancel:c.diasCancel,retencao:c.retencao,retencaoMax:c.retencaoMax,
         prazoFotos:c.prazoFotos,multaFotos:c.multaFotos,foro:c.foro,cidade:c.cidade,dataAssinatura:S.hoje()},pagContrato(ed))});
@@ -357,6 +372,8 @@ M.proposta={render:function(m,id,vista){
   function ligar(){
     $("[data-salvar]",m).addEventListener("click",function(){var novo=!ed.id,ja=ed.contratoCriado;salvar().then(function(){if(novo&&ja===ed.contratoCriado)desenhar();},function(e){if(!e||e.code!=="validacao")S.erroGravar(e);});});
     $("[data-pdf]",m).addEventListener("click",function(){S.propostaPDF(ed);});
+    S.ligarCep($("#ed-local",m),"localProd.");
+    $("[data-end-cli]",m).addEventListener("click",endCliente);
     var x=$("[data-excluir]",m);if(x)x.addEventListener("click",function(){S.confirmar({titulo:"Excluir a proposta "+ed.num+"?"}).then(function(sim){if(!sim)return;var pid=ed.id;
       St.excluir("propostas",pid).then(function(){
         /* os avisos de WhatsApp desta proposta saem junto do Início */
@@ -466,7 +483,7 @@ M.contrato={render:function(m,id,vista){
         {k:"campos.finalidade",r:"Finalidade",t:"select",o:opcoesFin()},
         {k:"campos.dataInicio",r:"Início da produção",t:"date"},
         {k:"campos.ambientes",r:"Ambientes",full:1},
-        {k:"campos.enderecoServico",r:"Endereço da produção",full:1,ph:"Se vazio, usa o endereço do cliente"},
+        {k:"campos.enderecoServico",r:"Endereço da produção",full:1,ph:"Se vazio, usa o local da proposta ou o endereço do cliente"},
         {k:"campos.dias",r:"Dias de trabalho",t:"number"},{k:"campos.ajudantes",r:"Ajudantes",t:"number"},
         {k:"campos.dataDesmontagem",r:"Desmontagem e devolução das peças",t:"date"}],ed)+'</div></section>'+
       '<section class="ed__bloco"><h2>'+ik("financeiro")+'Valor e pagamento</h2><div class="fgrid">'+S.campos([
@@ -577,7 +594,7 @@ M.contrato={render:function(m,id,vista){
   }
   function novaProducao(cid){
     var c=ed.campos,cli=St.get("clientes",ed.clienteId),d=Math.max(1,Math.round(num(c.dias)||1));
-    var p={titulo:(cli?cli.nome:"Produção")+(c.ambientes?" · "+c.ambientes:""),contratoId:cid,clienteId:ed.clienteId,local:c.enderecoServico||S.enderecoCli(cli),
+    var p={titulo:(cli?cli.nome:"Produção")+(c.ambientes?" · "+c.ambientes:""),contratoId:cid,clienteId:ed.clienteId,local:S.localContrato(ed),
       dataInicio:c.dataInicio||"",dataFim:c.dataInicio?S.somaDias(c.dataInicio,d-1):"",hora:"",status:"planejada",equipe:[],parceiros:[],pecas:[],checklist:checklistPadrao(),obs:"",criadoEm:S.agoraISO()};
     return St.salvar("producoes",null,p).then(function(pid){return M.producao.sync(pid,p).then(function(){return pid;});});
   }
@@ -612,6 +629,7 @@ M.contrato={render:function(m,id,vista){
     if(t.hasAttribute("data-prop")){
       if(e.type!=="change")return;ed.propostaId=t.value;var p=t.value?St.get("propostas",t.value):null;
       if(p){var c=ed.campos;c.finalidade=p.finalidade;c.ambientes=S.listaAmbientes(p);c.valor=p.valor;c.dias=p.dias;c.ajudantes=p.ajudantes;var dp=S.datasProposta(p);if(dp[0])c.dataInicio=dp[0];if(p.clienteId&&!ed.clienteId)ed.clienteId=p.clienteId;
+        if(S.localProposta(p))c.enderecoServico=S.localProposta(p);
         Object.assign(c,pagContrato(p));desenhar();}
       else previa();
       return;
@@ -740,26 +758,32 @@ function areaClienteDemo(cid){
   var props=St.list("propostas").filter(function(p){return cons.some(function(c){return c.propostaId===p.id;});});
   return {clienteId:cid,cliente:so(cli),
     producoes:prods.map(function(p){return {id:p.id,dados:{titulo:p.titulo,local:p.local,dataInicio:p.dataInicio,dataFim:p.dataFim,hora:p.hora,status:p.status,contratoId:p.contratoId,clienteId:p.clienteId,
-      parceiros:(p.parceiros||[]).map(function(x){return {nome:nomeParceiro(x.parceiroId)||"Parceiro",papel:x.papel||"",orcamento:x.orcamento||null,recebidos:orcRecebidos(x.chave),entrega:logiCli(x.entrega),retirada:logiCli(x.retirada)};})}};}),
+      parceiros:(p.parceiros||[]).map(function(x){return {nome:nomeParceiro(x.parceiroId)||"Parceiro",papel:x.papel||"",orcamento:x.orcamento||null,recebidos:orcRecebidos(x.chave),entrega:logiCli(x.entrega),retirada:logiCli(x.retirada)};}),
+      moodTexto:p.moodCliente?p.moodTexto||"":undefined,moodboard:p.moodCliente?moodCli(p):undefined}};}),
     contratos:cons.map(function(c){return {id:c.id,dados:so(c)};}),propostas:props.map(function(p){return {id:p.id,dados:so(p)};})};
+}
+/* referências do moodboard liberado, sem a observação interna (o mesmo filtro da função area_cliente no banco) */
+function moodCli(p){
+  return (p.referencias||[]).map(refPorId).filter(Boolean).map(function(r){var a=r.arquivo||{},o={};["nome","tam","id","tipo","mini"].forEach(function(k){if(a[k]!=null)o[k]=a[k];});
+    return {id:r.id,ambiente:r.ambiente||"",legenda:r.legenda||"",fonte:r.fonte||"",arquivo:o};});
 }
 function logiCli(o){if(!o||typeof o!=="object")return null;var r={};["data","hora","resp","quem"].forEach(function(k){if(o[k])r[k]=String(o[k]);});return r;} /* o mesmo filtro da função area_cliente no banco */
 /* Cronograma do cliente (2026-11-23, pedido da Isys): entrega e retirada de todas as lojas, por data e horário; sem data vai para o fim */
 var DIAS_SEM=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 function diaSem(iso){var p=String(iso||"").split("-").map(Number);if(p.length<3||!p[0])return "";return DIAS_SEM[new Date(p[0],p[1]-1,p[2]).getDay()];}
-function cronoHTML(p){
-  var ps=p.parceiros||[];
-  if(!ps.length)return '<p class="nota">As lojas desta produção ainda não estão definidas. Quando estiverem, a entrega e a retirada de cada uma aparecem aqui.</p>';
-  return LOGI.map(function(g){
-    var l=ps.map(function(x){var o=x[g[0]]||{};return {loja:x.nome||"Loja",papel:x.papel||"",data:o.data||"",hora:o.hora||"",resp:o.resp||"",quem:o.quem||""};})
-      .sort(function(a,b){return (a.data?0:1)-(b.data?0:1)||a.data.localeCompare(b.data)||(a.hora||"99").localeCompare(b.hora||"99")||a.loja.localeCompare(b.loja,"pt-BR");});
-    return '<section class="sis-sec cli-sec"><h2>'+ik(g[0])+esc(g[1])+'</h2><div class="cli-sec__corpo"><ol class="crono">'+l.map(function(c){
-      var quem=c.resp==="loja"?"Pessoa da loja"+(c.quem?": "+c.quem:""):c.resp==="equipe"?"Equipe Shylton Mavie"+(c.quem?": "+c.quem:""):"Responsável a combinar";
-      return '<li class="crono__item"><div class="crono__quando">'+(c.data?'<b>'+esc(diaSem(c.data))+', '+esc(S.dataBR(c.data).slice(0,5))+'</b><span>'+esc(c.hora||"horário a combinar")+'</span>':'<b>A combinar</b>')+'</div>'+
-        '<div class="crono__oque"><b>'+esc(c.loja)+'</b>'+(c.papel?'<small>'+esc(c.papel)+'</small>':'')+'<span>'+ik("equipe")+esc(quem)+'</span></div></li>';
-    }).join("")+'</ol></div></section>';
-  }).join("");
+/* Programação (2026-12-04, pedido da Isys): dias da produção + entrega e retirada de cada loja, juntos por data (S.progEventos).
+   A mesma lista aparece no fim da produção (adm, com o PDF para baixar e compartilhar) e na aba Programação da área do cliente. */
+var ICO_PROG={entrega:"entrega",producao:"producoes",retirada:"retirada"};
+function progHTML(p){
+  var g=S.progEventos(p);
+  function ev(e){return '<div class="prog__ev prog__ev--'+e.tipo+'"><b>'+ik(ICO_PROG[e.tipo])+esc(e.titulo)+'</b>'+(e.sub?'<small>'+esc(e.sub)+'</small>':'')+
+    '<span>'+(e.tipo==="producao"?esc(e.quem):esc(e.hora||"Horário a combinar")+' · '+esc(e.quem))+'</span></div>';}
+  function dia(q,evs){return '<li class="crono__item"><div class="crono__quando">'+q+'</div><div class="crono__oque">'+evs.map(ev).join("")+'</div></li>';}
+  return '<ol class="crono prog">'+g.dias.map(function(d){return dia('<b>'+esc(diaSem(d.data))+', '+esc(S.dataBR(d.data).slice(0,5))+'</b><span>'+esc(S.dataBR(d.data).slice(6))+'</span>',d.evs);}).join("")+
+    (g.semData.length?dia('<b>A combinar</b>',g.semData):'')+'</ol>'+
+    (!(p.parceiros||[]).length?'<p class="nota prog__sem">As lojas desta produção ainda não estão definidas. Quando estiverem, a entrega e a retirada das peças de cada uma aparecem aqui.</p>':'');
 }
+function cronoHTML(p){return '<section class="sis-sec cli-sec"><h2>'+ik("cal")+'Programação</h2><div class="cli-sec__corpo">'+progHTML(p)+'</div></section>';}
 function dadosArea(){
   var ch=(S.Sessao.userId||"")+"|"+(S.Sessao.membroId||"");
   if(areaCli.chave!==ch)areaCli={chave:ch,dados:undefined,pedindo:null};
@@ -785,7 +809,14 @@ function imprimirContrato(ct){
   setTimeout(function(){try{window.print();}catch(e){S.toast("A impressão não está disponível aqui. Abra o contrato em outro navegador.");}setTimeout(fim,1500);},120);
 }
 M.minhas={render:function(m,id,vista){
-  var verCt=false,dados=null,aba="docs"; /* abas da produção: Documentos | Cronograma (entrega e retirada) */
+  var verCt=false,dados=null,aba="docs"; /* abas da produção: Documentos | Cronograma (entrega e retirada) | Moodboard (se liberado) */
+  var moodCache={},dm=null;
+  function refsMood(p){return (p.moodboard||[]).filter(temImgRef);}
+  function moodDe(p){
+    var k=p.id+"|"+JSON.stringify(p.moodboard||[])+"|"+(p.moodTexto||"");
+    if(!moodCache[k])moodCache[k]=montarMood(p,refsMood(p),(dados&&dados.cliente&&dados.cliente.nome)||"").then(function(x){x.texto=String(p.moodTexto||"").trim();return x;});
+    return moodCache[k];
+  }
   m.innerHTML='<p class="vazio-sis" style="margin-top:var(--s-32)">Carregando…</p>';
   function achar(l,i){return i?(l||[]).filter(function(x){return x.id===i;}).map(function(x){return Object.assign({id:x.id},x.dados);})[0]||null:null;}
   function arq(a,extra){
@@ -799,7 +830,7 @@ M.minhas={render:function(m,id,vista){
     var prods=(d.producoes||[]).map(function(x){return Object.assign({id:x.id},x.dados);});
     if(!id){
       var nome=String((d.cliente&&d.cliente.nome)||S.Sessao.nome||"").split(/\s+/)[0];
-      m.innerHTML=cab("Suas produções",(nome?"Olá, "+esc(nome)+". ":"")+"Toque numa produção para ver o contrato, a proposta, os orçamentos dos parceiros e o cronograma de entrega e retirada.","",null)+
+      m.innerHTML=cab("Suas produções",(nome?"Olá, "+esc(nome)+". ":"")+"Toque numa produção para ver o contrato, a proposta, os orçamentos dos parceiros, a programação (dias da produção, entrega e retirada das peças) e, quando estiver pronto, o moodboard.","",null)+
         '<div id="sis-lista">'+tabela([
           {r:"Produção",v:function(p){return esc(p.titulo||"Produção")+(p.local?'<small>'+esc(p.local)+'</small>':'');}},
           {r:"Data",v:function(p){return esc(periodoProd(p));},cl:"sec"},
@@ -812,11 +843,27 @@ M.minhas={render:function(m,id,vista){
     if(!p){m.innerHTML=cab("Produção não encontrada","",'',["#adm/minhas","Suas produções"])+'<p class="vazio-sis">Esta produção não está na sua área.</p>';return;}
     var ct=achar(d.contratos,p.contratoId),pr=ct?achar(d.propostas,ct.propostaId):null;
     var parcs=(p.parceiros||[]).filter(function(x){return x.orcamento||(x.recebidos||[]).length;});
-    var abas='<div class="pil cli-abas" role="group" aria-label="Seções da produção">'+[["docs","doc","Documentos"],["crono","cal","Cronograma"]].map(function(a){
+    var rm=refsMood(p);if(aba==="mood"&&!rm.length)aba="docs";
+    var abas='<div class="pil cli-abas" role="group" aria-label="Seções da produção">'+[["docs","doc","Documentos"],["crono","cal","Programação"]].concat(rm.length?[["mood","referencias","Moodboard"]]:[]).map(function(a){
       return '<button type="button" data-aba-cli="'+a[0]+'" aria-pressed="'+(aba===a[0])+'">'+ik(a[1])+a[2]+'</button>';}).join("")+'</div>';
+    if(aba==="mood"){
+      m.innerHTML=cab(p.titulo||"Produção",esc(periodoProd(p))+(p.local?" · "+esc(p.local):""),S.tag("producao",p.status),["#adm/minhas","Suas produções"])+abas+
+        '<div class="acoes cli-mood__acoes"><button type="button" class="btn btn--escuro" data-mood-pdf disabled>'+ik("baixar")+'Baixar o moodboard em PDF</button>'+
+          (rm.length>1?'<button type="button" class="btn btn--linha" data-mood-jpg disabled>'+ik("baixar")+'Baixar a composição (JPG)</button>':'')+'</div>'+
+        '<div class="slides" id="cli-mood"><p class="vazio-sis">Montando o moodboard…</p></div>';
+      dm=null;
+      moodDe(p).then(function(x){
+        var box=$("#cli-mood",m);if(aba!=="mood"||!box)return;
+        if(!x.paginas.length){box.innerHTML='<p class="vazio-sis">Não foi possível abrir as imagens agora. Recarregue a página e tente de novo.</p>';return;}
+        dm=x;box.innerHTML=S.moodboardHTML(x);
+        $$("[data-mood-pdf],[data-mood-jpg]",m).forEach(function(b){b.disabled=false;});
+      },function(e){if(window.console)console.warn("Moodboard",e);var box=$("#cli-mood",m);if(box)box.innerHTML='<p class="vazio-sis">Não foi possível montar o moodboard agora. Recarregue a página e tente de novo.</p>';});
+      return;
+    }
     if(aba==="crono"){
       m.innerHTML=cab(p.titulo||"Produção",esc(periodoProd(p))+(p.local?" · "+esc(p.local):""),S.tag("producao",p.status),["#adm/minhas","Suas produções"])+abas+
-        '<p class="nota cli-crono__intro">Como vai ser a entrega dos produtos de cada loja antes da produção e a retirada depois. Se algo mudar, aparece aqui.</p>'+cronoHTML(p);
+        '<p class="nota cli-crono__intro">Os dias da produção e quando as peças de cada loja serão deixadas e recolhidas. Se algo mudar, aparece aqui.</p>'+
+        '<div class="acoes cli-mood__acoes"><button type="button" class="btn btn--escuro" data-prog-pdf>'+ik("baixar")+'Baixar a programação em PDF</button></div>'+cronoHTML(p);
       return;
     }
     m.innerHTML=cab(p.titulo||"Produção",esc(periodoProd(p))+(p.local?" · "+esc(p.local):""),S.tag("producao",p.status),["#adm/minhas","Suas produções"])+abas+
@@ -839,6 +886,12 @@ M.minhas={render:function(m,id,vista){
     var d=dados,p=d&&id?(d.producoes||[]).filter(function(x){return x.id===id;})[0]:null,ct=p?achar(d.contratos,p.dados.contratoId):null;
     var ba=e.target.closest("[data-aba-cli]");if(ba){aba=ba.getAttribute("data-aba-cli");desenhar();var bf=$('[data-aba-cli="'+aba+'"]',m);if(bf)bf.focus();return;}
     if(e.target.closest("[data-ver-ct]")){verCt=!verCt;desenhar();var b=$("[data-ver-ct]",m);if(b)b.focus();return;}
+    var bm=e.target.closest("[data-mood-pdf],[data-mood-jpg]");
+    if(bm&&dm){bm.disabled=true;(bm.hasAttribute("data-mood-pdf")?S.moodboardPDF(dm):S.composicaoJPG(dm)).then(function(){bm.disabled=false;});return;}
+    var bpp=e.target.closest("[data-prog-pdf]");
+    if(bpp&&p){var pp=Object.assign({id:p.id},p.dados);bpp.disabled=true;
+      S.programacaoPDF({titulo:pp.titulo||"Produção",cliente:(d.cliente&&d.cliente.nome)||"",data:S.hoje(),prog:pp})
+        .catch(function(er){if(window.console)console.warn("Programação",er);S.toast("Não foi possível gerar o PDF. Tente de novo.");}).then(function(){bpp.disabled=false;});return;}
     if(e.target.closest("[data-ct-pdf]")&&ct){pdfContrato(ct,d.cliente&&d.cliente.nome);return;}
     if(e.target.closest("[data-prop-pdf]")&&ct){var pr=achar(d.propostas,ct.propostaId);if(pr)S.propostaPDF(pr);}
   });
@@ -926,7 +979,7 @@ M.producao={
   render:function(m,id,vista){
     var ed,adm=S.ehAdm();
     if(!adm&&id==="nova"){location.replace("#adm/producoes");return;}
-    if(carregando(m,vista,adm?["producoes","contratos","clientes","parceiros","equipe","financeiro","orcamentos"]:["producoes","parceiros","time"]))return;
+    if(carregando(m,vista,adm?["producoes","contratos","clientes","parceiros","equipe","financeiro","orcamentos","referencias"]:["producoes","parceiros","time"]))return;
     if(id==="nova")ed={titulo:"",contratoId:"",clienteId:"",local:"",dataInicio:"",dataFim:"",hora:"",status:"planejada",equipe:[],parceiros:[],pecas:[],checklist:checklistPadrao(),obs:"",criadoEm:S.agoraISO()};
     else{ed=St.copia("producoes",id);if(!ed){m.innerHTML=cab("Produção não encontrada","",'',["#adm/producoes","Produções"]);return;}}
     vista.vivo=false;
@@ -954,8 +1007,42 @@ M.producao={
       St.salvar("producoes",ed.id,at).catch(S.erroGravar);
     }
     function conOpts(){return [["","— escolha um contrato assinado —"]].concat(St.list("contratos").filter(function(c){return c.status==="assinado"||c.status==="concluido"||c.id===ed.contratoId;}).map(function(c){return [c.id,c.num+" · "+(nomeCliente(c.clienteId)||"sem cliente")];}));}
+    /* Cada parceiro começa recolhido (2026-12-04, pedido da Isys): o título mostra loja, o que forneceu, orçamento e entrega/retirada; abre no título.
+       abertosP guarda as linhas abertas (o parceiro recém-adicionado já abre); não vai para o banco. */
+    var abertosP=[];
+    function dataCurta(o){return o&&o.data?diaSem(o.data)+" "+S.dataBR(o.data).slice(0,5)+(o.hora?" "+o.hora:""):"a combinar";}
+    function resumoParc(x){
+      var no=(x.orcamento?1:0)+orcRecebidos(x.chave).length;
+      return [x.papel,no?(no>1?no+" orçamentos":"orçamento anexado"):"sem orçamento","entrega "+dataCurta(x.entrega),"retirada "+dataCurta(x.retirada)].filter(Boolean).join(" · ");
+    }
+    function cabParcHTML(x,i,ab){
+      return '<button type="button" class="recolher pparc__cab" data-abrir-p="'+i+'" aria-expanded="'+ab+'" aria-controls="parc-'+i+'">'+ik("parceiros")+
+        '<span class="pparc__nome">'+esc(nomeParceiro(x.parceiroId)||"Novo parceiro")+'<small>'+esc(resumoParc(x))+'</small></span><span class="recolher__seta">'+ik("abaixo")+'</span></button>';
+    }
     function parcHTML(){
-      return ed.parceiros.map(function(x,i){return '<div class="rep__lin" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto" data-pi="'+i+'"><label class="f">Parceiro'+selectHTML('data-pk="parceiroId"',opcoesParceiros(),x.parceiroId)+'</label><label class="f">O que forneceu<input type="text" data-pk="papel" value="'+esc(x.papel)+'" placeholder="Ex.: tapetes e almofadas"></label><button type="button" class="rep__x" data-rem-p="'+i+'">'+ik("excluir")+'Remover</button>'+orcHTML(x,i)+logiHTML(x)+'</div>';}).join("")||'<p class="nota">Nenhum parceiro nesta produção.</p>';
+      return ed.parceiros.map(function(x,i){var ab=abertosP.indexOf(x)>=0;
+        return '<div class="pparc" data-pi="'+i+'">'+cabParcHTML(x,i,ab)+
+          '<div class="rep__lin pparc__corpo" id="parc-'+i+'" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto"'+(ab?'':' hidden')+'><label class="f">Parceiro'+selectHTML('data-pk="parceiroId"',opcoesParceiros(),x.parceiroId)+'</label><label class="f">O que forneceu<input type="text" data-pk="papel" value="'+esc(x.papel)+'" placeholder="Ex.: tapetes e almofadas"></label><button type="button" class="rep__x" data-rem-p="'+i+'">'+ik("excluir")+'Remover</button>'+orcHTML(x,i)+logiHTML(x)+'</div></div>';}).join("")||'<p class="nota">Nenhum parceiro nesta produção.</p>';
+    }
+    function cabParc(i){var x=ed.parceiros[i],c=$('[data-abrir-p="'+i+'"]',m);if(x&&c)c.outerHTML=cabParcHTML(x,i,abertosP.indexOf(x)>=0);}
+    /* Programação (fim da produção): o que o cliente vê na aba Programação; PDF para baixar e compartilhar */
+    function progDe(){
+      return {titulo:ed.titulo,local:ed.local,dataInicio:ed.dataInicio,dataFim:ed.dataFim,hora:ed.hora,
+        parceiros:ed.parceiros.filter(function(x){return x.parceiroId||x.papel;}).map(function(x){return {nome:nomeParceiro(x.parceiroId)||"Loja",papel:x.papel||"",entrega:logiCli(x.entrega),retirada:logiCli(x.retirada)};})};
+    }
+    function redesProg(){var b=$("#ed-prog",m);if(b)b.innerHTML=progHTML(progDe());}
+    function baixarProg(b){
+      var cl=ed.clienteId?St.get("clientes",ed.clienteId):null;
+      b.disabled=true;
+      S.programacaoPDF({titulo:ed.titulo||"Produção",cliente:(cl&&cl.nome)||"",data:S.hoje(),prog:progDe()})
+        .catch(function(e){if(window.console)console.warn("Programação",e);S.toast("Não foi possível gerar o PDF. Tente de novo.");})
+        .then(function(){b.disabled=false;});
+    }
+    function notaProg(){
+      var cl=ed.clienteId?St.get("clientes",ed.clienteId):null;
+      return !cl?'O cliente vê a programação na área dele quando a produção tiver contrato e cliente.':
+        S.clienteLiberado(cl)?'O cliente vê esta programação na área dele, na aba Programação. Salve a produção para ele ver as mudanças.':
+        'Quando a área do cliente for liberada em <a class="lnk" href="#adm/clientes">Clientes</a>, ele vê esta programação na aba Programação.';
     }
     /* Orçamento de cada parceiro (2026-11-15): o adm anexa (orcamento) ou o parceiro envia pelo link da linha (chave → coleção "orcamentos").
        Só o adm lê a pasta de arquivos e a coleção "orcamentos"; o colaborador vê só o nome do anexado. */
@@ -1004,7 +1091,9 @@ M.producao={
       St.salvar("producoes",ed.id,at).then(function(){S.toast(msg);},S.erroGravar);
     }
     function pecasHTML(){
-      return ed.pecas.map(function(x,i){return '<div class="rep__lin rep__lin--peca" data-qi="'+i+'"><label class="f f--parc">Parceiro'+selectHTML('data-qk="parceiroId"',opcoesParceiros(),x.parceiroId)+'</label><label class="f">Qtd. de peças<input type="number" min="0" step="1" inputmode="numeric" data-qk="qtd" data-num="1" value="'+esc(x.qtd)+'"></label><label class="f">Valor (R$)<input type="text" inputmode="decimal" data-qk="valor" data-num="1" value="'+(x.valor!==""&&x.valor!=null?S.fmtValor(x.valor):"")+'"></label><label class="f">RT %<input type="text" inputmode="decimal" data-qk="art" data-num="1" value="'+esc(x.art)+'"></label><label class="f">Pagamento da RT<input type="date" data-qk="dataRT" value="'+esc(x.dataRT)+'"></label><button type="button" class="rep__x" data-rem-q="'+i+'">'+ik("excluir")+'Remover</button></div>';}).join("")||'<p class="nota">Nenhuma peça registrada.</p>';
+      return ed.pecas.map(function(x,i){var di=!!x.deItens,ro=di?' readonly title="Vem dos itens escolhidos no Resumo dos orçamentos"':'';
+        return '<div class="rep__lin rep__lin--peca'+(di?' is-auto':'')+'" data-qi="'+i+'"><label class="f f--parc">Parceiro'+selectHTML('data-qk="parceiroId"'+(di?' disabled':''),opcoesParceiros(),x.parceiroId)+'</label><label class="f">Qtd. de peças<input type="number" min="0" step="1" inputmode="numeric" data-qk="qtd" data-num="1" value="'+esc(x.qtd)+'"'+ro+'></label><label class="f">Valor (R$)<input type="text" inputmode="decimal" data-qk="valor" data-num="1" value="'+(x.valor!==""&&x.valor!=null?S.fmtValor(x.valor):"")+'"'+ro+'></label><label class="f">RT %<input type="text" inputmode="decimal" data-qk="art" data-num="1" value="'+esc(x.art)+'"></label><label class="f">Pagamento da RT<input type="date" data-qk="dataRT" value="'+esc(x.dataRT)+'"></label>'+
+          (di?'<p class="nota peca__auto">'+ik("ok")+'Dos itens escolhidos pelo cliente no Resumo dos orçamentos. Para mudar, marque ou desmarque os itens lá.</p>':'<button type="button" class="rep__x" data-rem-q="'+i+'">'+ik("excluir")+'Remover</button>')+'</div>';}).join("")||'<p class="nota">Nenhuma peça registrada.</p>';
     }
     function totaisHTML(){
       var t=soma(ed.pecas,"valor"),a=artTotal(ed.pecas),por={};
@@ -1023,23 +1112,58 @@ M.producao={
       var t=soma(x.itens||[],"valor");
       return x.lido&&x.lido.total&&Math.abs(t-x.lido.total)>=.05?"O total do orçamento é "+brl(x.lido.total)+" e a soma dos itens está em "+brl(t)+". Confira os valores.":"";
     }
+    /* Quantidade e escolha do cliente (2026-12-04, pedido da Isys): item = {desc, cat, qtd, unit, valor (= qtd × unit), esc, qtdEsc}.
+       Itens iguais vêm numa linha com a quantidade; "Cliente escolheu" + "Escolhidas" (até a qtd. orçada) montam o orçamento das
+       peças escolhidas e a linha da loja em "Peças que ficaram com o cliente" (deItens; RT % e data você completa). */
+    function ajusteIt(it){return it.cat==="Frete e entrega"||it.cat==="Desconto";}
+    function qtdIt(it){var q=Math.round(num(it.qtd));return q>=1?q:1;}
+    function unitIt(it){return it.unit!==""&&it.unit!=null?num(it.unit):it.valor!==""&&it.valor!=null?num(it.valor)/qtdIt(it):"";}
+    function qtdEscIt(it){var q=Math.round(num(it.qtdEsc)),t=qtdIt(it);return q>=1&&q<=t?q:t;}
+    function r2m(v){return Math.round(v*100)/100;}
+    function totEsc(x){return (x.itens||[]).reduce(function(s,it){var u=unitIt(it);return s+(it.esc&&!ajusteIt(it)&&u!==""?u*qtdEscIt(it):0);},0);}
+    function cabLojaTxt(x){var e=totEsc(x);return brl(soma(x.itens||[],"valor"))+(e?' · escolhidas '+brl(e):'');}
+    function itemHTML(it,j){
+      if(it.qtd==null||it.qtd==="")it.qtd=1; /* itens lidos antes da quantidade */
+      if(it.unit==null)it.unit=it.valor!==""&&it.valor!=null?num(it.valor):"";
+      var aj=ajusteIt(it),q=qtdIt(it),u=unitIt(it);
+      return '<div class="rep__lin rep__lin--item'+(it.esc&&!aj?' is-esc':'')+'" data-ii="'+j+'">'+
+        '<div class="it__topo"><label class="f">Item<input type="text" data-ik="desc" maxlength="120" value="'+esc(it.desc)+'"></label>'+
+          (aj?'':'<label class="chk it__esc"><input type="checkbox" data-ik="esc"'+(it.esc?' checked':'')+'> Cliente escolheu</label>'+
+          '<label class="f it__qtd it__escq"'+(it.esc&&q>1?'':' hidden')+'>Escolhidas<input type="number" min="1" max="'+q+'" step="1" inputmode="numeric" data-ik="qtdEsc" value="'+qtdEscIt(it)+'"></label>')+'</div>'+
+        '<label class="f">Categoria<input type="text" data-ik="cat" list="dl-cat-orc" maxlength="40" value="'+esc(it.cat)+'"></label>'+
+        '<label class="f it__qtd">Qtd.<input type="number" min="1" step="1" inputmode="numeric" data-ik="qtd" value="'+q+'"></label>'+
+        '<label class="f">Valor unit. (R$)<input type="text" inputmode="decimal" data-ik="unit" value="'+(u!==""?S.fmtValor(u):"")+'"></label>'+
+        '<span class="it__tot"><small>Total</small><b data-it-tot>'+(u!==""?brl(u*q):"—")+'</b></span>'+
+        '<button type="button" class="rep__x" data-rem-it="'+j+'" aria-label="Remover o item" title="Remover o item">'+ik("excluir")+'</button></div>';
+    }
     function resLojaHTML(x,i){
       var its=x.itens||[],av=avisoRes(x);
-      return '<div class="res__loja" data-ip="'+i+'"><div class="res__cab"><h3>'+esc(nomeParceiro(x.parceiroId)||"Parceiro sem nome")+(x.papel?'<small>'+esc(x.papel)+'</small>':'')+'</h3><b data-res-lt>'+brl(soma(its,"valor"))+'</b></div>'+
+      return '<div class="res__loja" data-ip="'+i+'"><div class="res__cab"><h3>'+esc(nomeParceiro(x.parceiroId)||"Parceiro sem nome")+(x.papel?'<small>'+esc(x.papel)+'</small>':'')+'</h3><b data-res-lt>'+cabLojaTxt(x)+'</b></div>'+
         '<div class="res__ler">'+arqsLer(x).map(function(a,k){return '<button type="button" class="lnk" data-ler="'+i+'" data-ler-k="'+k+'">'+ik("doc")+'Ler '+esc(a.nome||"orçamento")+'</button>';}).join("")+
           '<label class="lnk orc__env">'+ik("doc")+'Ler um PDF do computador<input type="file" accept="application/pdf,.pdf" data-ler-arq="'+i+'"></label></div>'+
         '<p class="nota res__aviso" data-res-av'+(av?'':' hidden')+'>'+esc(av)+'</p>'+
-        its.map(function(it,j){return '<div class="rep__lin rep__lin--item" data-ii="'+j+'"><label class="f">Item<input type="text" data-ik="desc" maxlength="120" value="'+esc(it.desc)+'"></label>'+
-          '<label class="f">Categoria<input type="text" data-ik="cat" list="dl-cat-orc" maxlength="40" value="'+esc(it.cat)+'"></label>'+
-          '<label class="f">Valor (R$)<input type="text" inputmode="decimal" data-ik="valor" value="'+(it.valor!==""&&it.valor!=null?S.fmtValor(it.valor):"")+'"></label>'+
-          '<button type="button" class="rep__x" data-rem-it="'+j+'" aria-label="Remover o item" title="Remover o item">'+ik("excluir")+'</button></div>';}).join("")+
+        its.map(itemHTML).join("")+
         '<p><button type="button" class="lnk" data-add-it="'+i+'">'+ik("mais")+'Adicionar item</button></p></div>';
+    }
+    /* Linha da loja em "Peças que ficaram com o cliente" a partir dos itens escolhidos (a linha que já existia da mesma loja é aproveitada) */
+    function syncPecasEsc(){
+      var por={},ordem=[],mudou=false;
+      ed.parceiros.forEach(function(x){if(!x.parceiroId)return;(x.itens||[]).forEach(function(it){var u=unitIt(it);if(!it.esc||ajusteIt(it)||u==="")return;
+        if(!por[x.parceiroId]){por[x.parceiroId]={q:0,v:0};ordem.push(x.parceiroId);}por[x.parceiroId].q+=qtdEscIt(it);por[x.parceiroId].v+=u*qtdEscIt(it);});});
+      ed.pecas=ed.pecas.filter(function(p){if(p.deItens&&!por[p.parceiroId]){mudou=true;if(p.art!==""&&p.art!=null||p.dataRT){delete p.deItens;return true;}return false;}return true;});
+      ordem.forEach(function(k){
+        var p=ed.pecas.filter(function(z){return z.deItens&&z.parceiroId===k;})[0];
+        if(!p){p=ed.pecas.filter(function(z){return !z.deItens&&z.parceiroId===k;})[0];if(p)p.deItens=true;else{p={id:idPeca(),parceiroId:k,qtd:"",valor:"",art:"",dataRT:"",deItens:true};ed.pecas.push(p);}mudou=true;}
+        var q=por[k].q,v=r2m(por[k].v);if(p.qtd!==q||p.valor!==v){p.qtd=q;p.valor=v;mudou=true;}
+      });
+      if(mudou){var pe=$("#ed-pecas",m);if(pe)pe.innerHTML=pecasHTML();var tt=$("#ed-tot",m);if(tt)tt.innerHTML=totaisHTML();}
     }
     function resHTML(){return ed.parceiros.map(resLojaHTML).join("")||'<p class="nota">Adicione as lojas em Parceiros nesta produção para montar o resumo.</p>';}
     function resTotHTML(){
       var cats={},tot=0;
       ed.parceiros.forEach(function(x){(x.itens||[]).forEach(function(it){var v=num(it.valor);if(!v)return;var c=String(it.cat||"").trim()||"Outros";cats[c]=(cats[c]||0)+v;tot+=v;});});
-      return Object.keys(cats).sort(function(a,b){var ia=S.CATS_ORC.indexOf(a),ib=S.CATS_ORC.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);}).map(function(c){return '<span>'+esc(c)+' <b>'+brl(cats[c])+'</b></span>';}).join("")+'<span>Total <b>'+brl(tot)+'</b></span>';
+      return Object.keys(cats).sort(function(a,b){var ia=S.CATS_ORC.indexOf(a),ib=S.CATS_ORC.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);}).map(function(c){return '<span>'+esc(c)+' <b>'+brl(cats[c])+'</b></span>';}).join("")+'<span>Total <b>'+brl(tot)+'</b></span>'+
+        (function(){var e=ed.parceiros.reduce(function(s,x){return s+totEsc(x);},0);return e?'<span class="res__esc">Escolhidas pelo cliente <b>'+brl(e)+'</b></span>':'';})();
     }
     function redesRes(){var r=$("#ed-res",m);if(!r)return;r.innerHTML=resHTML();$("#res-tot",m).innerHTML=resTotHTML();}
     function lerOrc(i,pBuf,nome){
@@ -1047,20 +1171,39 @@ M.producao={
       S.toast("Lendo "+nome+"…");
       Promise.resolve(pBuf).then(function(buf){return S.lerOrcamento(buf,catPadrao(x));}).then(function(r){
         if(!r.itens.length){S.toast("Não achei itens com valor em "+nome+". Se for foto ou PDF escaneado, digite os itens.");return;}
-        function aplicar(){x.itens=r.itens;x.lido={arquivo:String(nome).slice(0,120),total:r.total||0,em:S.agoraISO()};redesRes();
-          S.toast(r.itens.length+(r.itens.length>1?" itens lidos":" item lido")+". Confira e salve a produção.");}
+        function aplicar(){x.itens=r.itens;x.lido={arquivo:String(nome).slice(0,120),total:r.total||0,em:S.agoraISO()};redesRes();syncPecasEsc();
+          var nq=r.itens.filter(function(it){return it.qtd>1;}).length;
+          S.toast(r.itens.length+(r.itens.length>1?" itens lidos":" item lido")+(nq?" ("+nq+" com quantidade)":"")+". Marque os que o cliente escolheu e salve a produção.");}
         if(!(x.itens||[]).length)return aplicar();
         return S.confirmar({titulo:"Trocar os itens desta loja?",texto:"Saem os "+x.itens.length+" itens de agora e entram os "+r.itens.length+" lidos de "+nome+".",ok:"Trocar",perigo:false,sobre:"Resumo dos orçamentos",ico:"calc"}).then(function(sim){if(sim)aplicar();});
       }).catch(function(e){if(window.console)console.warn("Leitura do orçamento",e);S.toast("Não consegui ler "+nome+". Digite os itens.");});
     }
-    function baixarResumo(b){
-      var lojas=ed.parceiros.map(function(x){return {nome:nomeParceiro(x.parceiroId)||x.papel||"Loja",itens:(x.itens||[]).filter(function(it){return num(it.valor);}).map(function(it){return {desc:it.desc,cat:it.cat,valor:num(it.valor)};})};}).filter(function(l){return l.itens.length;});
-      if(!lojas.length){S.toast("Inclua os itens dos orçamentos antes de baixar o resumo.");return;}
+    /* esc: só as peças que o cliente escolheu, na quantidade escolhida (sem frete e desconto) */
+    function baixarResumo(b,escolhidas){
+      var lojas=ed.parceiros.map(function(x){return {nome:nomeParceiro(x.parceiroId)||x.papel||"Loja",itens:(x.itens||[]).filter(function(it){return escolhidas?it.esc&&!ajusteIt(it)&&unitIt(it):num(it.valor);}).map(function(it){
+        var u=unitIt(it),q=escolhidas?qtdEscIt(it):qtdIt(it);return {desc:it.desc,cat:it.cat,qtd:q,unit:u===""?"":u,valor:escolhidas?r2m(u*q):num(it.valor)};})};}).filter(function(l){return l.itens.length;});
+      if(!lojas.length){S.toast(escolhidas?"Marque em Cliente escolheu as peças que o cliente escolheu.":"Inclua os itens dos orçamentos antes de baixar o resumo.");return;}
       var cl=ed.clienteId?St.get("clientes",ed.clienteId):null;
       b.disabled=true;
-      S.resumoOrcPDF({titulo:ed.titulo||"Produção",cliente:(cl&&cl.nome)||"",data:S.hoje(),lojas:lojas})
+      S.resumoOrcPDF({titulo:ed.titulo||"Produção",cliente:(cl&&cl.nome)||"",data:S.hoje(),lojas:lojas,escolhidas:!!escolhidas})
         .catch(function(e){if(window.console)console.warn("Resumo dos orçamentos",e);S.toast("Não foi possível gerar o PDF. Tente de novo.");})
         .then(function(){b.disabled=false;});
+    }
+    /* Referências e moodboard (2026-12-04): miniaturas das escolhidas; a 1ª de cada ambiente é o destaque da página do moodboard.
+       A escolha já fica salva (como o checklist); o colaborador não vê este bloco e, ao salvar, mantém a lista. */
+    function refsHTML(){
+      var l=(ed.referencias||[]).map(refPorId).filter(Boolean),vistos={};
+      if(!l.length)return '<p class="nota">Nenhuma referência escolhida. Escolha imagens da sua biblioteca de Referências para montar o moodboard.</p>';
+      return '<div class="refsel">'+l.map(function(r){var a=ambRef(r),dest=!vistos[a],mi=miniRef(r);vistos[a]=1;
+        return '<figure class="refsel__it"><span class="refsel__img">'+(mi&&mi.id?S.imgArq(mi,r.legenda||a):'')+'</span><figcaption>'+esc(a)+(dest?'<b>Destaque</b>':'')+'</figcaption>'+
+          '<span class="refsel__bt">'+(dest?'':'<button type="button" data-ref-dest="'+esc(r.id)+'" title="Usar como destaque de '+esc(a)+'" aria-label="Usar como destaque de '+esc(a)+'">'+ik("acima")+'</button>')+
+          '<button type="button" data-ref-rem="'+esc(r.id)+'" title="Tirar da produção" aria-label="Tirar da produção">'+ik("fechar")+'</button></span></figure>';}).join("")+'</div>';
+    }
+    function gravarRefs(msg){
+      $("#ed-refs",m).innerHTML=refsHTML();
+      if(!ed.id){S.toast(msg+" Salve a produção.");return;}
+      var at=St.copia("producoes",ed.id);if(!at)return;delete at.id;at.referencias=(ed.referencias||[]).slice();
+      St.salvar("producoes",ed.id,at).then(function(){S.toast(msg);},S.erroGravar);
     }
     /* Quem pode ir para a produção: o adm lê Equipe; o colaborador usa a lista de nomes espelhada em time/lista */
     function equipeLista(){
@@ -1084,12 +1227,21 @@ M.producao={
           '<p class="nota" style="margin-top:var(--s-12)">'+(ed.id?'Cada item marcado já fica salvo, com quem marcou e a data.':'Os itens marcados ficam salvos ao salvar a produção.')+(adm?' A lista padrão de toda produção nova fica em <a class="lnk" href="#adm/ajustes">Ajustes</a>.':'')+'</p></div></section>'+
       '</div><div class="ed__form">'+
         '<section class="ed__bloco"><h2>'+ik("parceiros")+'Parceiros nesta produção</h2><div class="rep" id="ed-parc">'+parcHTML()+'</div><p style="margin-top:var(--s-12)"><button type="button" class="lnk" data-add-p>'+ik("mais")+'Adicionar parceiro</button>'+(adm?' <a class="lnk" href="#adm/parceiros" style="margin-left:var(--s-12)">'+ik("parceiros")+'Cadastrar parceiro</a>':'')+'</p></section>'+
+        (adm?'<section class="ed__bloco"><h2>'+ik("referencias")+'Referências e moodboard</h2><div id="ed-refs">'+refsHTML()+'</div>'+
+          '<p class="nota">'+(ed.moodCliente?ik("ok")+'Moodboard liberado para o cliente e a equipe desta produção.':'O cliente e a equipe só veem o moodboard depois que você liberar, na página do moodboard.')+'</p>'+
+          '<div class="acoes refsel__acoes"><button type="button" class="btn btn--linha" data-esc-refs>'+ik("referencias")+'Escolher referências</button><button type="button" class="btn btn--escuro" data-moodboard>'+ik("previa")+'Ver moodboard</button></div></section>':'')+
+        (!adm&&ed.id&&ed.moodCliente&&naEquipeMood(ed)?'<section class="ed__bloco"><h2>'+ik("referencias")+'Moodboard</h2><p class="nota">O Shylton liberou o moodboard desta produção para a equipe.</p>'+
+          '<div class="acoes refsel__acoes"><a class="btn btn--escuro" href="#adm/moodboard/'+esc(ed.id)+'">'+ik("previa")+'Ver moodboard</a></div></section>':'')+
         (adm?'<section class="ed__bloco"><h2>'+ik("peca")+'Peças que ficaram com o cliente para compra</h2><div class="rep" id="ed-pecas">'+pecasHTML()+'</div><p style="margin-top:var(--s-12)"><button type="button" class="lnk" data-add-q>'+ik("mais")+'Adicionar peça</button></p><div class="totais" id="ed-tot">'+totaisHTML()+'</div></section>':'')+
         (adm?'<section class="ed__bloco"><h2>'+ik("calc")+'Resumo dos orçamentos<small>para enviar ao cliente</small></h2>'+
-          '<p class="nota res__intro">Leia o PDF do orçamento de cada loja ou digite os itens, e confira categorias e valores. O PDF mostra o total, o total por categoria, por loja e os itens de cada loja. Não mostra RT.</p>'+
+          '<p class="nota res__intro">Ao anexar o orçamento em PDF, os itens de cada loja entram aqui sozinhos (itens iguais vêm numa linha, com a quantidade). Confira categorias e valores e marque o que o cliente escolheu: as peças escolhidas preenchem "Peças que ficaram com o cliente" e saem no orçamento das peças escolhidas. Os PDFs não mostram RT.</p>'+
           '<div id="ed-res">'+resHTML()+'</div><div class="totais" id="res-tot">'+resTotHTML()+'</div>'+
-          '<p class="res__baixar"><button type="button" class="btn btn--linha" data-baixar-res>'+ik("baixar")+'Baixar resumo em PDF</button></p>'+
+          '<p class="res__baixar acoes"><button type="button" class="btn btn--linha" data-baixar-res>'+ik("baixar")+'Baixar resumo em PDF</button><button type="button" class="btn btn--escuro" data-baixar-esc>'+ik("baixar")+'Baixar orçamento das peças escolhidas</button></p>'+
           '<datalist id="dl-cat-orc">'+S.CATS_ORC.map(function(c){return '<option value="'+esc(c)+'">';}).join("")+'</datalist></section>':'')+
+        (adm?'<section class="ed__bloco"><h2>'+ik("cal")+'Programação<small>para o cliente</small></h2>'+
+          '<p class="nota res__intro">Os dias da produção e quando as peças de cada loja serão deixadas e recolhidas, com os dados de Dados e de Parceiros nesta produção.</p>'+
+          '<div id="ed-prog">'+progHTML(progDe())+'</div><p class="nota prog__nota">'+notaProg()+'</p>'+
+          '<p class="res__baixar"><button type="button" class="btn btn--escuro" data-baixar-prog>'+ik("baixar")+'Baixar programação em PDF</button></p></section>':'')+
       '</div></div>';
       ligar();
     }
@@ -1100,16 +1252,28 @@ M.producao={
         St.excluir("producoes",ed.id).then(function(){return excluirAgenda("prod-"+ed.id,tokP).catch(function(){});})
           .then(function(){return Promise.all(St.list("financeiro").filter(function(f){return f.producaoId===ed.id&&f.status!=="pago"&&catFin(f.categoria)==="RT / comissão";}).map(function(f){return St.excluir("financeiro",f.id);}));})
           .then(function(){location.hash="#adm/producoes";},S.erroGravar);});});
-      $("[data-add-p]",m).addEventListener("click",function(){ed.parceiros.push({parceiroId:"",papel:""});$("#ed-parc",m).innerHTML=parcHTML();redesRes();});
+      $("[data-add-p]",m).addEventListener("click",function(){var nx={parceiroId:"",papel:""};ed.parceiros.push(nx);abertosP.push(nx);$("#ed-parc",m).innerHTML=parcHTML();redesRes();redesProg();
+        var sl=$('[data-pi="'+(ed.parceiros.length-1)+'"] [data-pk="parceiroId"]',m);if(sl)sl.focus();});
+      var bp=$("[data-baixar-prog]",m);if(bp)bp.addEventListener("click",function(){baixarProg(bp);});
       var br=$("[data-baixar-res]",m);if(br)br.addEventListener("click",function(){baixarResumo(br);});
+      var be=$("[data-baixar-esc]",m);if(be)be.addEventListener("click",function(){baixarResumo(be,true);});
       var aq=$("[data-add-q]",m);if(aq)aq.addEventListener("click",function(){ed.pecas.push({id:idPeca(),qtd:"",parceiroId:"",valor:"",art:"",dataRT:""});$("#ed-pecas",m).innerHTML=pecasHTML();});
     }
     function aoClicar(e){
-      var b=e.target.closest("[data-rem-p]");if(b){ed.parceiros.splice(+b.getAttribute("data-rem-p"),1);$("#ed-parc",m).innerHTML=parcHTML();redesRes();return;}
+      var b=e.target.closest("[data-abrir-p]");if(b){var xp=ed.parceiros[+b.getAttribute("data-abrir-p")],ap=abertosP.indexOf(xp),cp=$("#"+b.getAttribute("aria-controls"),m);if(!xp||!cp)return;
+        if(ap>=0)abertosP.splice(ap,1);else abertosP.push(xp);b.setAttribute("aria-expanded",String(ap<0));cp.hidden=ap>=0;return;}
+      b=e.target.closest("[data-rem-p]");if(b){ed.parceiros.splice(+b.getAttribute("data-rem-p"),1);$("#ed-parc",m).innerHTML=parcHTML();redesRes();if(adm)syncPecasEsc();redesProg();return;}
+      b=e.target.closest("[data-esc-refs]");if(b){escolherRefs(ed.referencias||[]).then(function(l){if(!l)return;ed.referencias=l;gravarRefs(l.length?"Referências da produção atualizadas.":"Referências retiradas da produção.");});return;}
+      b=e.target.closest("[data-ref-rem]");if(b){var rr=b.getAttribute("data-ref-rem");ed.referencias=(ed.referencias||[]).filter(function(x){return x!==rr;});gravarRefs("Referência retirada da produção.");return;}
+      b=e.target.closest("[data-ref-dest]");if(b){var rd=b.getAttribute("data-ref-dest");ed.referencias=[rd].concat((ed.referencias||[]).filter(function(x){return x!==rd;}));gravarRefs("Destaque trocado.");return;}
+      b=e.target.closest("[data-moodboard]");if(b){
+        if(!(ed.referencias||[]).some(function(i){return temImgRef(St.get("referencias",i));})){S.toast("Escolha as referências antes de ver o moodboard.");return;}
+        salvar().then(function(nid){location.hash="#adm/moodboard/"+nid;}).catch(function(){});return;
+      }
       b=e.target.closest("[data-ler]");if(b){var xl=+b.getAttribute("data-ler"),pl0=ed.parceiros[xl],al=pl0&&arqsLer(pl0)[+b.getAttribute("data-ler-k")];if(al)lerOrc(xl,S.bytesArq(al),al.nome);return;}
-      b=e.target.closest("[data-add-it]");if(b){var ia=+b.getAttribute("data-add-it"),xa=ed.parceiros[ia];if(!xa)return;(xa.itens=xa.itens||[]).push({desc:"",cat:catPadrao(xa),valor:""});redesRes();
+      b=e.target.closest("[data-add-it]");if(b){var ia=+b.getAttribute("data-add-it"),xa=ed.parceiros[ia];if(!xa)return;(xa.itens=xa.itens||[]).push({desc:"",cat:catPadrao(xa),qtd:1,unit:"",valor:""});redesRes();
         var ds=S.$$('[data-ip="'+ia+'"] [data-ik="desc"]',m);if(ds.length)ds[ds.length-1].focus();return;}
-      b=e.target.closest("[data-rem-it]");if(b){var lr=b.closest("[data-ip]"),xr=lr&&ed.parceiros[+lr.getAttribute("data-ip")];if(xr&&xr.itens){xr.itens.splice(+b.getAttribute("data-rem-it"),1);redesRes();}return;}
+      b=e.target.closest("[data-rem-it]");if(b){var lr=b.closest("[data-ip]"),xr=lr&&ed.parceiros[+lr.getAttribute("data-ip")];if(xr&&xr.itens){xr.itens.splice(+b.getAttribute("data-rem-it"),1);redesRes();syncPecasEsc();}return;}
       b=e.target.closest("[data-recolher-chk]");if(b){chkAberto=!chkAberto;b.setAttribute("aria-expanded",String(chkAberto));$("#chk-corpo",m).hidden=!chkAberto;return;}
       b=e.target.closest("[data-rem-orc]");if(b){var po=ed.parceiros[+b.getAttribute("data-rem-orc")];if(po){delete po.orcamento;gravarParc("Orçamento retirado.");}return;}
       b=e.target.closest("[data-link-orc]");if(b){
@@ -1132,10 +1296,12 @@ M.producao={
     }
     function aoMudar(e){
       var t=e.target;
+      if(e.type==="change"&&adm)setTimeout(redesProg,0); /* datas, horários, lojas e responsáveis mudam a programação */
+      if(e.type==="change"&&(t.hasAttribute("data-lk")||t.hasAttribute("data-pk"))){var lc=t.closest("[data-pi]");if(lc)setTimeout(function(){cabParc(+lc.getAttribute("data-pi"));},0);}
       if(t.hasAttribute("data-con")){
         if(e.type!=="change")return;ed.contratoId=t.value;var c=t.value?St.get("contratos",t.value):null;
         if(c){var cc=c.campos||{},cli=St.get("clientes",c.clienteId),d=Math.max(1,Math.round(num(cc.dias)||1));ed.clienteId=c.clienteId;if(!ed.titulo)ed.titulo=(cli?cli.nome:"Produção")+(cc.ambientes?" · "+cc.ambientes:"");
-          ed.local=cc.enderecoServico||S.enderecoCli(cli);if(cc.dataInicio){ed.dataInicio=cc.dataInicio;ed.dataFim=S.somaDias(cc.dataInicio,d-1);}desenhar();}
+          ed.local=S.localContrato(c);if(cc.dataInicio){ed.dataInicio=cc.dataInicio;ed.dataFim=S.somaDias(cc.dataInicio,d-1);}desenhar();}
         return;
       }
       if(t.hasAttribute("data-chk")){
@@ -1149,7 +1315,9 @@ M.producao={
         if(e.type!=="change")return;var oi=+t.getAttribute("data-orc"),f=t.files&&t.files[0];if(!f||!ed.parceiros[oi])return;
         if(f.size>26214400){S.toast("Arquivo maior que 25 MB.");t.value="";return;}
         S.toast("Enviando orçamento…");
-        S.subir(f).then(function(r){if(!ed.parceiros[oi])return;ed.parceiros[oi].orcamento=r;gravarParc(r.nota&&r.nota!=="só o nome (modo demonstração)"?"Orçamento não foi guardado: "+r.nota+".":"Orçamento anexado.");});
+        var ehPdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name),pb=adm&&ehPdf?f.arrayBuffer():null;
+        S.subir(f).then(function(r){if(!ed.parceiros[oi])return;ed.parceiros[oi].orcamento=r;gravarParc(r.nota&&r.nota!=="só o nome (modo demonstração)"?"Orçamento não foi guardado: "+r.nota+".":"Orçamento anexado.");
+          if(pb)setTimeout(function(){lerOrc(oi,pb,f.name);},400);}); /* lista os itens do orçamento no Resumo (adm) */
         return;
       }
       if(t.hasAttribute("data-eq")){var i=ed.equipe.indexOf(t.getAttribute("data-eq"));if(t.checked&&i<0)ed.equipe.push(t.getAttribute("data-eq"));if(!t.checked&&i>=0)ed.equipe.splice(i,1);return;}
@@ -1171,12 +1339,20 @@ M.producao={
       var li=t.closest("[data-ii]"),lj=li&&t.closest("[data-ip]");
       if(lj&&t.hasAttribute("data-ik")){
         var xi=ed.parceiros[+lj.getAttribute("data-ip")],it=xi&&(xi.itens||[])[+li.getAttribute("data-ii")];if(!it)return;
-        var ki=t.getAttribute("data-ik"),vi=ki==="valor"?(t.value===""?"":num(t.value)):t.value;it[ki]=vi;
-        if(e.type==="change"&&ki==="valor"&&t.value!=="")t.value=S.fmtValor(vi);
-        var lt=$("[data-res-lt]",lj),av=$("[data-res-av]",lj),txt=avisoRes(xi);if(lt)lt.textContent=brl(soma(xi.itens,"valor"));if(av){av.textContent=txt;av.hidden=!txt;}
-        $("#res-tot",m).innerHTML=resTotHTML();return;
+        var ki=t.getAttribute("data-ik");
+        if(ki==="esc"){if(e.type!=="change")return;it.esc=t.checked;if(it.esc&&!it.qtdEsc)it.qtdEsc=qtdIt(it);li.classList.toggle("is-esc",it.esc);}
+        else if(ki==="unit"){it.unit=t.value===""?"":num(t.value);if(e.type==="change"&&t.value!=="")t.value=S.fmtValor(it.unit);}
+        else if(ki==="qtd"){if(t.value==="")return;it.qtd=Math.max(1,Math.round(num(t.value))||1);if(e.type==="change")t.value=it.qtd;}
+        else if(ki==="qtdEsc"){if(t.value==="")return;it.qtdEsc=Math.max(1,Math.min(qtdIt(it),Math.round(num(t.value))||1));if(e.type==="change")t.value=it.qtdEsc;}
+        else it[ki]=t.value;
+        if(ki==="unit"||ki==="qtd"){var uu=unitIt(it);it.valor=uu===""?"":r2m(uu*qtdIt(it));var tc=$("[data-it-tot]",li);if(tc)tc.textContent=uu===""?"—":brl(uu*qtdIt(it));}
+        var eq=$(".it__escq",li);if(eq){eq.hidden=!(it.esc&&!ajusteIt(it)&&qtdIt(it)>1);var ei=$("input",eq);ei.max=qtdIt(it);if(ki!=="qtdEsc")ei.value=qtdEscIt(it);}
+        var lt=$("[data-res-lt]",lj),av=$("[data-res-av]",lj),txt=avisoRes(xi);if(lt)lt.textContent=cabLojaTxt(xi);if(av){av.textContent=txt;av.hidden=!txt;}
+        $("#res-tot",m).innerHTML=resTotHTML();
+        if(ki!=="desc")syncPecasEsc();
+        return;
       }
-      var lp=t.closest("[data-pi]");if(lp&&t.hasAttribute("data-pk")){ed.parceiros[+lp.getAttribute("data-pi")][t.getAttribute("data-pk")]=t.value;if(e.type==="change")redesRes();return;}
+      var lp=t.closest("[data-pi]");if(lp&&t.hasAttribute("data-pk")){ed.parceiros[+lp.getAttribute("data-pi")][t.getAttribute("data-pk")]=t.value;if(e.type==="change"){redesRes();if(adm)syncPecasEsc();}return;}
       var lq=t.closest("[data-qi]");
       if(lq&&t.hasAttribute("data-qk")){var v=t.getAttribute("data-num")?(t.value===""?"":num(t.value)):t.value;ed.pecas[+lq.getAttribute("data-qi")][t.getAttribute("data-qk")]=v;
         if(e.type==="change"&&t.getAttribute("data-qk")==="valor"&&t.value!=="")t.value=S.fmtValor(v);$("#ed-tot",m).innerHTML=totaisHTML();return;}
@@ -1225,11 +1401,13 @@ M.producao={
 /* ================= FINANCEIRO ================= */
 var CATS_FIN=[{grupo:"Entradas",itens:["Produção","Sinal de contrato","RT / comissão","Consultoria","Serviço avulso","Outras entradas"]},{grupo:"Saídas",itens:["Ajudantes e equipe","Frete e transporte","Folhagens e flores","Materiais de produção","Alimentação","Impostos e taxas","Ferramentas e equipamentos","Outras saídas"]}];
 var fFin={per:"mes",mes:S.hoje().slice(0,7),aba:"todos",q:""};
-var ABAS_FIN=[["todos","Todos"],["receber","A receber","#B08A3E"],["recebido","Recebido","#3E6B48"],["saidas","Saídas","#9A3B2E"]];
+var ABAS_FIN=[["todos","Todos"],["receber","A receber","#B08A3E"],["vencidos","Vencidos","#9A3B2E"],["recebido","Recebido","#3E6B48"],["saidas","Saídas","#7D7A75"]];
+/* Vencidos (pedido da Isys, 2026-12-04): todas as entradas em atraso, de qualquer período (como o indicador Vencido) */
 function catFin(c){return c==="ART / comissão"?"RT / comissão":c;} /* nome antigo */
 function vencido(f){return f.tipo==="entrada"&&f.status==="pendente"&&String(f.data||"")<S.hoje();}
 function naAba(f,a){
   if(a==="receber")return f.tipo==="entrada"&&f.status==="pendente";
+  if(a==="vencidos")return vencido(f);
   if(a==="recebido")return f.tipo==="entrada"&&f.status==="pago";
   if(a==="saidas")return f.tipo==="saida";
   return true;
@@ -1277,8 +1455,12 @@ function modalFin(id,tipo){
       {k:"descricao",r:"Descrição",req:1,full:1},{k:"categoria",r:"Categoria",t:"select",o:CATS_FIN},{k:"valor",r:"Valor (R$)",t:"money",req:1}];
   /* Parcelado (pedido da Isys, 2026-11-23, ex.: RT em 6x): valor total + número de parcelas + 1ª cobrança → lista de parcelas editável */
   if(!ehParc)cs.push({k:"parcelado",r:"Parcelado: dividir em várias cobranças",t:"check",full:1},{k:"nParcelas",r:"Número de parcelas",t:"number"});
+  /* Contrato ou fornecedor (2026-12-10, pedido da Isys: RT a receber do fornecedor, sem contrato): o fornecedor vem de Parceiros;
+     com ele, a RT pode mandar o lembrete por e-mail e "Quem pagou ou recebeu" se preenche sozinho */
+  var parcs=[["","— nenhum —"]].concat(St.list("parceiros").map(function(p){return [p.id,nomeParceiro(p.id)];}).sort(function(a,b){return a[1].localeCompare(b[1],"pt-BR");}));
+  if(f.parceiroId&&!parcs.some(function(o){return o[0]===f.parceiroId;}))parcs.push([f.parceiroId,f.pagador||"Fornecedor"]);
   cs.push({k:"status",r:"Status",t:"select",o:S.opcoes("financeiro")},{k:"forma",r:"Forma",t:"select",o:["PIX","Transferência","Dinheiro","Cartão","Boleto"]},
-      {k:"contratoId",r:"Contrato",t:"select",o:cons});
+      {k:"contratoId",r:"Contrato",t:"select",o:cons},{k:"parceiroId",r:"Fornecedor",t:"select",o:parcs});
   /* Recibo por e-mail (pedido da Isys, 2026-11-24): entrada de contrato marcada como Paga → a função de e-mails manda o recibo ao cliente, uma vez só */
   var rec=id?St.get("lembretes","recibo-"+id):null,pagoAntes=f.status==="pago";
   var ehRTpend=!!id&&f.tipo==="entrada"&&f.categoria==="RT / comissão"&&f.status!=="pago";
@@ -1289,6 +1471,9 @@ function modalFin(id,tipo){
       (rec?'<p class="nota" style="margin-bottom:var(--s-16)">Recibo nº '+esc(rec.num)+' enviado ao cliente em '+esc(S.dataBR(String(rec.enviadoEm||"").slice(0,10)))+'.</p>':'')+
       (ehRTpend?rtLembreteHTML(id,f):''),
     aoAbrir:function(d){if(!ehParc)par=ligarParcelas(d);
+      var sp=$('[data-k="parceiroId"]',d),pg=$('[data-k="pagador"]',d),pgAuto=false;
+      if(sp&&pg)sp.addEventListener("change",function(){var n=sp.value?nomeParceiro(sp.value):"";if(n&&(!pg.value||pgAuto)){pg.value=n;pgAuto=true;}else if(!n&&pgAuto){pg.value="";pgAuto=false;}});
+      if(pg)pg.addEventListener("input",function(){pgAuto=false;});
       var bl=$("[data-rt-lembrete]",d);
       if(bl)bl.addEventListener("click",function(){
         var pa=parceiroDoRT(f),h=S.hoje(),dt=String(f.data||"");
@@ -1307,7 +1492,7 @@ function modalFin(id,tipo){
     aoSalvar:function(v){
       var parcelado=!!v.parcelado;delete v.parcelado;delete v.nParcelas;if(parcelado){delete v.enviarRecibo;delete f.enviarRecibo;}
       if(!num(v.valor)){S.toast(parcelado?"Informe o valor total.":"Informe um valor.");return false;}
-      if(!parcelado){var corpo=Object.assign({},f,v);delete corpo.id;corpo.avulso=corpo.tipo==="entrada"&&!corpo.contratoId&&!corpo.producaoId;if(!id)corpo.criadoEm=S.agoraISO();
+      if(!parcelado){var corpo=Object.assign({},f,v);delete corpo.id;corpo.avulso=corpo.tipo==="entrada"&&!corpo.contratoId&&!corpo.producaoId&&!corpo.parceiroId;if(!id)corpo.criadoEm=S.agoraISO();
         /* pagoEm = quando virou Pago (data do recibo); enviarRecibo só fica em entrada de contrato paga */
         if(corpo.status!=="pago")delete corpo.pagoEm;else if(!pagoAntes||(corpo.enviarRecibo&&!corpo.pagoEm))corpo.pagoEm=S.agoraISO();
         if(!(corpo.enviarRecibo&&corpo.status==="pago"&&corpo.tipo==="entrada"&&corpo.contratoId&&corpo.categoria!=="RT / comissão"))delete corpo.enviarRecibo;
@@ -1318,7 +1503,7 @@ function modalFin(id,tipo){
       /* cada parcela é um lançamento; o que já existia vira a 1ª (mesmo id) */
       var g=S.uid(),fila=ls.map(function(l,i){
         var c=Object.assign({},f,v,{data:l.data,valor:num(l.valor),status:l.status,descricao:v.descricao+" ("+(i+1)+"/"+n+")",parcGrupo:g,parcela:i+1,parcelas:n});
-        delete c.id;c.avulso=c.tipo==="entrada"&&!c.contratoId&&!c.producaoId;if(!(i===0&&id))c.criadoEm=S.agoraISO();
+        delete c.id;c.avulso=c.tipo==="entrada"&&!c.contratoId&&!c.producaoId&&!c.parceiroId;if(!(i===0&&id))c.criadoEm=S.agoraISO();
         return [i===0?id||null:null,c];
       });
       return fila.reduce(function(q,x){return q.then(function(){return St.salvar("financeiro",x[0],x[1]);});},Promise.resolve()).then(function(){S.toast(n+" parcelas salvas.");});
@@ -1391,7 +1576,8 @@ M.financeiro={render:function(m,id,vista){
   $$("[data-nova]",m).forEach(function(b){b.addEventListener("click",function(){modalFin(null,b.getAttribute("data-nova"));});});
   aoClicarLinha($("#sis-lista",m),function(id){modalFin(id);});
   var atual=[];
-  function origem(f){if(f.avulso)return "Avulso"+(f.pagador?" · "+f.pagador:"");var c=f.contratoId?St.get("contratos",f.contratoId):null;return c?"Contrato "+c.num+(nomeCliente(c.clienteId)?" · "+nomeCliente(c.clienteId):""):"";}
+  function origem(f){if(f.avulso)return "Avulso"+(f.pagador?" · "+f.pagador:"");var c=f.contratoId?St.get("contratos",f.contratoId):null,fo=f.parceiroId?nomeParceiro(f.parceiroId):"";
+    return [c?"Contrato "+c.num+(nomeCliente(c.clienteId)?" · "+nomeCliente(c.clienteId):""):"",fo&&!c?"Fornecedor "+fo:fo].filter(Boolean).join(" · ");}
   $("[data-csv]",m).addEventListener("click",function(){
     var linhas=[["Data","Tipo","Descrição","Origem","Categoria","Situação","Forma","Valor"]].concat(atual.map(function(f){return [S.dataBR(f.data),f.tipo==="saida"?"Saída":"Entrada",f.descricao,origem(f),catFin(f.categoria),stFin(f)[0],f.forma,(f.tipo==="saida"?"-":"")+S.fmtValor(f.valor)];}));
     S.salvarArquivo("financeiro-"+S.hoje()+".csv","﻿"+linhas.map(function(l){return l.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"';}).join(";");}).join("\r\n"));
@@ -1406,9 +1592,11 @@ M.financeiro={render:function(m,id,vista){
       {r:"A receber",v:brl(arec.v),chip:"Em aberto",cor:"#B08A3E",ico:"ampulheta"},
       {r:"Vencido",v:brl(vv),chip:venc.length?"Em atraso · "+plural(venc.length,"parcela"):"Nada em atraso",cor:"#9A3B2E",ico:"x"},
       {r:"Saídas pagas",v:brl(sai.v),chip:"Saldo "+brl(rec.v-sai.v),cor:"#7D7A75",ico:"saida"}]);
-    var base=per.filter(function(f){return contem(fFin.q,[f.descricao,catFin(f.categoria),f.obs,f.pagador,origem(f)]);});
-    contarPil(m,"data-aba",function(a){return base.filter(function(f){return naAba(f,a);}).length;});
-    atual=base.filter(function(f){return naAba(f,fFin.aba);}).sort(function(a,b){return porData(a,b,"data");});
+    function achaQ(f){return contem(fFin.q,[f.descricao,catFin(f.categoria),f.obs,f.pagador,origem(f)]);}
+    var base=per.filter(achaQ),baseV=todos.filter(achaQ); /* Vencidos ignora o período */
+    function daAba(a){return (a==="vencidos"?baseV:base).filter(function(f){return naAba(f,a);});}
+    contarPil(m,"data-aba",function(a){return daAba(a).length;});
+    atual=daAba(fFin.aba).sort(function(a,b){return porData(a,b,"data");});
     $("#sis-lista",m).innerHTML=tabela([
       {r:"Descrição / origem",v:function(f){var o=origem(f);return esc(f.descricao||"—")+(o?'<small>'+esc(o)+'</small>':'');}},
       {r:"Categoria",v:function(f){return esc(catFin(f.categoria)||"—");},cl:"sec"},
@@ -1418,7 +1606,7 @@ M.financeiro={render:function(m,id,vista){
       {r:"Situação",v:function(f){var s=stFin(f);return '<span class="tag tag--pil" style="--c:'+s[1]+'">'+s[0]+'</span>';}}
     ],atual,todos.length?"Nenhum lançamento nesse filtro.":"Ainda não há lançamentos. Use + Entrada, − Saída, ou marque um contrato como Assinado.",function(f){return stFin(f)[1];});
   };
-  if(!carregando($("#sis-lista",m),vista,"financeiro"))vista.atualizar();
+  if(!carregando($("#sis-lista",m),vista,["financeiro","contratos","clientes","parceiros"]))vista.atualizar();
 }};
 
 /* ================= CALENDÁRIO ================= */
@@ -1600,6 +1788,248 @@ M.parceiros={render:function(m,id,vista){
     ],l,"Nenhum fornecedor nesta categoria.",function(p){return corCat(p.cat);});
   };
   if(!carregando($("#sis-lista",m),vista,"parceiros"))vista.atualizar();
+}};
+
+/* ================= REFERÊNCIAS =================
+   Pedido da Isys (2026-12-04): biblioteca de imagens de referência do Shylton, por ambiente (sala, quarto, banheiro, loja…).
+   Cada uma: arquivo (JPEG lado 2000 + miniatura, S.subirReferencia), ambiente, peça e fornecedor/autor (opcionais).
+   Na produção, o adm escolhe as referências (producoes.referencias = ids; a 1ª de cada ambiente é o destaque) e abre o
+   moodboard (#adm/moodboard/<produção>). Só o adm: a coleção e a pasta de arquivos são dele (sem SQL novo). */
+var AMB_REF=["Sala de estar","Sala de jantar","Cozinha","Dormitório","Dormitório infantil","Closet","Banheiro","Lavabo","Área externa","Varanda","Área gourmet","Home office","Escritório","Loja e showroom","Estande e evento","Hall e áreas comuns","Detalhes e objetos","Materiais e texturas"];
+/* Ambiente em lista de escolha (2026-12-04, ela: "não aparece as opções"; o datalist só sugeria ao digitar): lista padrão +
+   os que ela já criou, e "Outro ambiente…" abre a caixa para um nome novo, que passa a aparecer na lista. */
+function ambsRef(){
+  var v=AMB_REF.slice();St.list("referencias").forEach(function(r){var a=String(r.ambiente||"").trim();if(a&&v.indexOf(a)<0)v.push(a);});
+  return AMB_REF.concat(v.slice(AMB_REF.length).sort(function(a,b){return a.localeCompare(b,"pt-BR");}));
+}
+function camposAmb(){
+  return [{k:"ambSel",r:"Ambiente",req:1,t:"select",o:[["","Escolha o ambiente"]].concat(ambsRef()).concat([["__outro","Outro ambiente…"]])},
+    {k:"ambNovo",r:"Nome do novo ambiente",ph:"Ex.: Adega, brinquedoteca"}];
+}
+function ligarAmb(d){
+  var sel=$('[data-k="ambSel"]',d),inp=$('[data-k="ambNovo"]',d),lab=inp&&inp.closest("label");if(!sel||!lab)return;
+  inp.maxLength=60;
+  function ver(foco){var outro=sel.value==="__outro";lab.hidden=!outro;inp.required=outro;if(outro&&foco)inp.focus();}
+  sel.addEventListener("change",function(){ver(true);});ver(false);
+}
+function lerAmb(v){ /* devolve o ambiente escolhido (nome novo igual a um que já existe usa o da lista) e tira os campos auxiliares */
+  var a=v.ambSel==="__outro"?String(v.ambNovo||"").trim().slice(0,60):String(v.ambSel||"").trim();
+  delete v.ambSel;delete v.ambNovo;
+  var igual=ambsRef().filter(function(x){return S.normal(x)===S.normal(a);})[0];
+  return igual||(a.charAt(0).toUpperCase()+a.slice(1));
+}
+var fRef={amb:"todos",q:""};
+function ambRef(r){return String(r&&r.ambiente||"").trim()||"Sem ambiente";}
+/* ambientes que têm imagem: primeiro os da lista padrão, depois os criados pelo adm (A–Z) */
+function ambientesComRef(lista){
+  var tem={};lista.forEach(function(r){tem[ambRef(r)]=1;});
+  return AMB_REF.filter(function(a){return tem[a];}).concat(Object.keys(tem).filter(function(a){return AMB_REF.indexOf(a)<0;}).sort(function(a,b){return a.localeCompare(b);}));
+}
+function dlRef(){
+  return '<datalist id="dl-fonte-ref">'+St.list("parceiros").map(function(p){return '<option value="'+esc(nomeParceiro(p.id))+'">';}).join("")+'</datalist>';
+}
+function miniRef(r){var a=r&&r.arquivo;return a&&a.mini?{id:a.mini}:a;}
+function refPorId(i){var r=St.get("referencias",i);return r?Object.assign({id:i},r):null;} /* St.get não traz o id */
+function temImgRef(r){var a=r&&r.arquivo;return !!(a&&a.id);}
+function cartaoRef(r,extra){
+  var a=miniRef(r);
+  return '<span class="ref__img">'+(a&&a.id?S.imgArq(a,r.legenda||ambRef(r)):'<span class="ref__sem">'+ik("foto")+'Sem imagem</span>')+(extra||"")+'</span>'+
+    (r.legenda||r.fonte?'<span class="ref__leg">'+(r.legenda?'<b>'+esc(r.legenda)+'</b>':'')+(r.fonte?'<small>'+esc(r.fonte)+'</small>':'')+'</span>':'');
+}
+function prodsComRef(id){return St.list("producoes").filter(function(p){return (p.referencias||[]).indexOf(id)>=0;});}
+function excluirRef(id,r){
+  var usos=prodsComRef(id);
+  return St.excluir("referencias",id).then(function(){
+    S.apagarArq(r.arquivo);
+    return Promise.all(usos.map(function(p){var c=St.copia("producoes",p.id);if(!c)return null;delete c.id;c.referencias=(c.referencias||[]).filter(function(x){return x!==id;});return St.salvar("producoes",p.id,c);}));
+  });
+}
+var CAMPO_FONTE_REF={k:"fonte",r:"Fornecedor, marca ou autor",lista:"dl-fonte-ref",max:80,ph:"Opcional"};
+function modalRef(id){
+  var r=St.copia("referencias",id);if(!r)return;
+  var usos=prodsComRef(id),a=r.arquivo||{};
+  S.modalForm({sobre:"Referências",ico:"referencias",titulo:r.legenda||ambRef(r),dados:Object.assign({ambSel:String(r.ambiente||"").trim()},r),salvarRot:"Salvar",confirmar:"Excluir esta referência?"+(usos.length?" Ela sai também das produções.":""),
+    antes:'<div class="ref-ver">'+(a.id?S.imgArq(a,r.legenda||ambRef(r)):'<p class="nota">Imagem não guardada'+(a.nota?' ('+esc(a.nota)+')':'')+'.</p>')+'</div>',
+    campos:camposAmb().concat([{k:"legenda",r:"Peça ou item",ph:"Ex.: sofá, luminária de piso",max:80},CAMPO_FONTE_REF,{k:"obs",r:"Observação",t:"area",full:1}]),
+    depois:dlRef()+(usos.length?'<p class="nota" style="margin-top:var(--s-12)">Usada em: '+usos.map(function(p){return esc(p.titulo||"produção");}).join(", ")+'.</p>':''),
+    aoAbrir:ligarAmb,
+    aoSalvar:function(v){var amb=lerAmb(v);if(!amb){S.toast("Escreva o nome do ambiente.");return false;}var c=Object.assign({},r,v);delete c.id;c.ambiente=amb;c.atualizadoEm=S.agoraISO();
+      return St.salvar("referencias",id,c).then(function(){S.toast("Referência salva.");});},
+    aoExcluir:function(){return excluirRef(id,r).then(function(){S.toast("Referência excluída.");});}});
+}
+/* Várias imagens de uma vez: o ambiente (e o fornecedor, se houver) vale para todas; peça e observação ficam para depois */
+function adicionarRefs(files){
+  files=files.filter(function(f){return /^image\//.test(f.type)||/\.(jpe?g|png|webp|gif)$/i.test(f.name);});
+  if(!files.length){S.toast("Escolha imagens em JPG, PNG ou WEBP.");return;}
+  var grandes=files.filter(function(f){return f.size>41943040;});files=files.filter(function(f){return f.size<=41943040;});
+  if(!files.length){S.toast("Imagem maior que 40 MB.");return;}
+  S.modalForm({sobre:"Referências",ico:"referencias",titulo:files.length===1?"Adicionar 1 imagem":"Adicionar "+files.length+" imagens",dados:{ambSel:fRef.amb!=="todos"?fRef.amb:""},salvarRot:"+ Adicionar",
+    antes:'<p class="nota" style="margin-bottom:var(--s-16)">'+esc(files.slice(0,6).map(function(f){return f.name;}).join(", ")+(files.length>6?" e mais "+(files.length-6):""))+(grandes.length?' · '+grandes.length+' acima de 40 MB ficaram de fora':'')+'</p>',
+    campos:camposAmb().concat([CAMPO_FONTE_REF]),
+    depois:dlRef()+'<p class="nota" style="margin-top:var(--s-12)">A peça e a observação de cada imagem você completa depois, tocando na imagem.</p>',
+    aoAbrir:ligarAmb,
+    aoSalvar:function(v){var amb=lerAmb(v);if(!amb){S.toast("Escreva o nome do ambiente.");return false;}fRef.amb=amb;enviarRefs(files,amb,String(v.fonte||"").trim());} /* fecha na hora; o envio segue com aviso */
+  });
+}
+function enviarRefs(files,amb,fonte){
+  var i=0,ok=0,ruins=0;
+  function prox(){
+    if(i>=files.length){S.toast(ok?(ok===1?"1 imagem adicionada":ok+" imagens adicionadas")+" em "+amb+"."+(ruins?" "+ruins+" não foram guardadas.":""):"Nenhuma imagem foi guardada. Tente de novo.");return Promise.resolve();}
+    var f=files[i++];if(files.length>1)S.toast("Enviando "+i+" de "+files.length+"…");else S.toast("Enviando a imagem…");
+    return S.subirReferencia(f).then(function(a){
+      if(a.nota&&a.nota!=="só o nome (modo demonstração)"){ruins++;return;}
+      return St.salvar("referencias",null,{arquivo:a,ambiente:amb,legenda:"",fonte:fonte||"",obs:"",criadoEm:S.agoraISO()}).then(function(){ok++;});
+    }).catch(function(){ruins++;}).then(prox);
+  }
+  return prox();
+}
+M.referencias={render:function(m,id,vista){
+  if(!S.ehAdm()){location.replace("#adm");return;}
+  m.innerHTML=cab("Referências","Suas imagens de referência, separadas por ambiente. Na produção, escolha as que vão para o moodboard.",
+      '<label class="btn btn--escuro sel-arq">'+ik("mais")+'Adicionar imagens<input type="file" accept="image/*" multiple data-subir-ref></label>')+
+    '<div class="sis-barra"><div id="ref-pil"></div>'+busca(fRef.q,"Buscar peça, fornecedor ou ambiente…")+'</div><div id="sis-lista"></div>';
+  $("[data-subir-ref]",m).addEventListener("change",function(e){var fs=[].slice.call(e.target.files||[]);e.target.value="";adicionarRefs(fs);});
+  $("[data-q]",m).addEventListener("input",function(e){fRef.q=e.target.value;vista.atualizar();});
+  $("#sis-lista",m).addEventListener("click",function(e){var b=e.target.closest("[data-ref]");if(b)modalRef(b.getAttribute("data-ref"));});
+  vista.atualizar=function(){
+    var todas=St.list("referencias").sort(function(a,b){return String(b.criadoEm||"").localeCompare(String(a.criadoEm||""));}),ambs=ambientesComRef(todas);
+    if(fRef.amb!=="todos"&&ambs.indexOf(fRef.amb)<0)fRef.amb="todos";
+    var pil=$("#ref-pil",m);
+    pil.innerHTML=todas.length?pilulas([["todos","Todas"]].concat(ambs.map(function(a){return [a,a];})),fRef.amb,"data-amb","Ambiente"):"";
+    ligarPil(pil,"data-amb",function(v){fRef.amb=v;vista.atualizar();});
+    contarPil(pil,"data-amb",function(a){return a==="todos"?todas.length:todas.filter(function(r){return ambRef(r)===a;}).length;});
+    var l=todas.filter(function(r){return (fRef.amb==="todos"||ambRef(r)===fRef.amb)&&contem(fRef.q,[r.ambiente,r.legenda,r.fonte,r.obs]);}),cx=$("#sis-lista",m);
+    if(!todas.length){cx.innerHTML='<p class="vazio-sis">Ainda não há referências. Toque em Adicionar imagens e escolha o ambiente.</p>';return;}
+    if(!l.length){cx.innerHTML='<p class="vazio-sis">Nenhuma referência com esse filtro.</p>';return;}
+    cx.innerHTML=(fRef.amb==="todos"?ambientesComRef(l):[fRef.amb]).map(function(a){
+      var g=l.filter(function(r){return ambRef(r)===a;});
+      return '<section class="refs__amb">'+(fRef.amb==="todos"?'<h2>'+esc(a)+'<small>'+g.length+'</small></h2>':'')+'<div class="refs">'+
+        g.map(function(r){return '<button type="button" class="ref" data-ref="'+esc(r.id)+'" aria-label="'+esc((r.legenda||"Referência")+", "+ambRef(r))+'">'+cartaoRef(r)+'</button>';}).join("")+'</div></section>';
+    }).join("");
+  };
+  if(!carregando($("#sis-lista",m),vista,["referencias","parceiros"]))vista.atualizar();
+}};
+/* Escolha das referências da produção: devolve a nova lista de ids (as que já estavam, na ordem delas, e as marcadas agora) ou null */
+function escolherRefs(sel){
+  return new Promise(function(fim){
+    var todas=St.list("referencias").filter(temImgRef).sort(function(a,b){return String(b.criadoEm||"").localeCompare(String(a.criadoEm||""));});
+    var marc=sel.filter(function(i){return St.get("referencias",i);}),amb="todos",q="",feito=false,ambs=ambientesComRef(todas);
+    var d=S.modal({sobre:"Referências",ico:"referencias",titulo:"Escolher referências",semFoco:1,
+      corpo:todas.length?'<div class="sis-barra">'+pilulas([["todos","Todas"]].concat(ambs.map(function(a){return [a,a];})),amb,"data-esc-amb","Ambiente")+busca("","Buscar peça ou fornecedor…")+'</div><div id="esc-lista"></div>':
+        '<p class="nota">Ainda não há referências com imagem. <a class="lnk" href="#adm/referencias" data-fechar>Adicione imagens em Referências</a>.</p>',
+      pe:'<span class="nota esq" id="esc-n"></span><button type="button" class="btn btn--linha" data-fechar>'+ik("fechar")+'Cancelar</button><button type="button" class="btn btn--escuro" data-esc-ok>'+ik("ok")+'Concluir</button>'});
+    d.classList.add("modal--largo");
+    d.addEventListener("close",function(){if(!feito){feito=true;fim(null);}});
+    function lista(){
+      var l=todas.filter(function(r){return (amb==="todos"||ambRef(r)===amb)&&contem(q,[r.ambiente,r.legenda,r.fonte,r.obs]);});
+      $("#esc-lista",d).innerHTML=l.length?'<div class="refs">'+l.map(function(r){var k=marc.indexOf(r.id);
+        return '<button type="button" class="ref ref--esc" data-esc="'+esc(r.id)+'" aria-pressed="'+(k>=0)+'" aria-label="'+esc((r.legenda||"Referência")+", "+ambRef(r))+'">'+cartaoRef(r,'<span class="ref__marca" aria-hidden="true">'+(k>=0?k+1:"")+'</span>')+'<span class="ref__amb">'+esc(ambRef(r))+'</span></button>';}).join("")+'</div>':'<p class="nota">Nenhuma referência com esse filtro.</p>';
+      $("#esc-n",d).textContent=marc.length?(marc.length===1?"1 escolhida":marc.length+" escolhidas"):"Nenhuma escolhida";
+    }
+    if(todas.length){
+      ligarPil(d,"data-esc-amb",function(v){amb=v;lista();});
+      contarPil(d,"data-esc-amb",function(a){return a==="todos"?todas.length:todas.filter(function(r){return ambRef(r)===a;}).length;});
+      $("[data-q]",d).addEventListener("input",function(e){q=e.target.value;lista();});
+      $("#esc-lista",d).addEventListener("click",function(e){var b=e.target.closest("[data-esc]");if(!b)return;var i=b.getAttribute("data-esc"),k=marc.indexOf(i);if(k>=0)marc.splice(k,1);else marc.push(i);lista();});
+      lista();
+    }else $("#esc-n",d).textContent="";
+    $("[data-esc-ok]",d).addEventListener("click",function(){feito=true;S.fecharModal();fim(marc);});
+  });
+}
+
+/* ================= MOODBOARD =================
+   Pedido da Isys (2026-12-04, com duas referências de layout): a partir das referências escolhidas na produção, uma página
+   16:9 por ambiente (até 7 imagens; passou disso, continua na página seguinte), no visual dos documentos: assinatura no topo,
+   Lexend Exa espaçada, cantos retos; à esquerda ambiente, produção, texto opcional e paleta de cores tirada das próprias
+   imagens; à direita o destaque e o mosaico, com peça e fornecedor na legenda. PDF em vetor como o da proposta. Só o adm. */
+var MAX_MOOD=7,MAX_COMP=9;
+function montarMood(p,refs,nomeCli){ /* nomeCli: na área do cliente o nome vem pronto (lá não há a coleção clientes) */
+  var cli=nomeCli!=null?{nome:nomeCli}:p.clienteId?St.get("clientes",p.clienteId):null,ambs=[],por={},urls={},comp=[];
+  refs.forEach(function(r){var a=ambRef(r);if(!por[a]){por[a]=[];ambs.push(a);}por[a].push(r);});
+  return Promise.all(refs.map(function(r){return S.urlArqP(r.arquivo).then(function(u){urls[r.id]=u;});})).then(function(){
+    /* composição: o destaque de cada ambiente, depois a 2ª de cada, e assim por diante, até 9 */
+    for(var k=0;comp.length<MAX_COMP;k++){var achou=false;ambs.forEach(function(a){var r=por[a][k];if(r){achou=true;if(urls[r.id]&&comp.length<MAX_COMP)comp.push(r);}});if(!achou)break;}
+    return Promise.all(ambs.map(function(a){return S.paletaDe(por[a].map(function(r){return urls[r.id];}).filter(Boolean),5);})
+      .concat([S.paletaDe(comp.map(function(r){return urls[r.id];}),5)]));
+  }).then(function(pals){
+    var pags=[];
+    ambs.forEach(function(a,i){
+      var l=por[a].filter(function(r){return urls[r.id];});
+      for(var k=0;k<l.length;k+=MAX_MOOD)pags.push({ambiente:a,paleta:pals[i],fotos:l.slice(k,k+MAX_MOOD).map(function(r){return {url:urls[r.id],legenda:r.legenda||"",fonte:r.fonte||""};})});
+    });
+    return {titulo:p.titulo||"Produção",cliente:cli?cli.nome:"",datas:p.dataInicio?periodoProd(p):"",paginas:pags,
+      comp:{paleta:pals[ambs.length],fotos:comp.map(function(r){return {url:urls[r.id],legenda:r.legenda||"",fonte:r.fonte||"",ambiente:ambRef(r)};})}};
+  });
+}
+/* Equipe (pedido da Isys, 2026-12-04: "liberar também para a equipe que for adicionada na produção"): o mesmo botão libera
+   ao cliente e aos colaboradores marcados na equipe da produção (p.equipe). O colaborador vê só para ler e baixar. */
+function naEquipeMood(p){var eu=meuId();return (p.equipe||[]).indexOf(eu)>=0||(!!S.Sessao.supa&&!eu);} /* no Supabase sem achar o id: o banco decide (mood_equipe) */
+function refsMoodVer(p){
+  if(S.ehAdm())return Promise.resolve((p.referencias||[]).map(refPorId).filter(temImgRef));
+  if(!p.moodCliente||!naEquipeMood(p))return Promise.resolve([]);
+  if(St.modo!=="db")return Promise.resolve(moodCli(p).filter(temImgRef)); /* demonstração: o mesmo filtro da função mood_equipe */
+  return S.moodEquipeDb(p.id).then(function(l){return l.filter(temImgRef);});
+}
+M.moodboard={render:function(m,id,vista){
+  var adm=S.ehAdm(); /* o cliente nem chega aqui (render em sis-base) */
+  if(carregando(m,vista,adm?["producoes","referencias","clientes","equipe"]:["producoes"]))return;
+  var p=St.copia("producoes",id);
+  if(!p){m.innerHTML=cab("Produção não encontrada","",'',["#adm/producoes","Produções"]);return;}
+  vista.vivo=false;
+  if(!adm){
+    m.innerHTML=cab("Moodboard",esc(p.titulo||"Produção"),'<div class="acoes"><button type="button" class="btn btn--linha" data-jpg disabled>'+ik("baixar")+'Baixar composição (JPG)</button><button type="button" class="btn btn--escuro" data-pdf disabled>'+ik("baixar")+'Baixar PDF</button></div>',["#adm/producao/"+id,"Produção"])+
+      '<div class="slides" id="mood-prev"><p class="vazio-sis">Montando o moodboard…</p></div>';
+    var dv=null;
+    refsMoodVer(p).then(function(rs){
+      if(!rs.length){$("#mood-prev",m).innerHTML='<p class="vazio-sis">O moodboard desta produção ainda não foi liberado para você.</p>';$$("[data-pdf],[data-jpg]",m).forEach(function(b){b.remove();});return;}
+      return montarMood(p,rs,"").then(function(d){
+        if(!d.paginas.length){$("#mood-prev",m).innerHTML='<p class="vazio-sis">Não foi possível abrir as imagens. Recarregue a página e tente de novo.</p>';return;}
+        d.texto=String(p.moodTexto||"").trim();dv=d;$("#mood-prev",m).innerHTML=S.moodboardHTML(d);
+        $("[data-pdf]",m).disabled=false;var j=$("[data-jpg]",m);if(d.comp.fotos.length>1)j.disabled=false;else j.remove();
+      });
+    }).catch(function(e){if(window.console)console.warn("Moodboard",e);$("#mood-prev",m).innerHTML='<p class="vazio-sis">Não foi possível montar o moodboard. Recarregue a página e tente de novo.</p>';});
+    m.addEventListener("click",function(e){var b=e.target.closest("[data-pdf],[data-jpg]");if(!b||!dv)return;b.disabled=true;(b.hasAttribute("data-pdf")?S.moodboardPDF(dv):S.composicaoJPG(dv)).then(function(){b.disabled=false;});});
+    return;
+  }
+  var refs=(p.referencias||[]).map(refPorId).filter(temImgRef),dados=null;
+  /* Moodboard para o cliente e a equipe (pedido da Isys, 2026-12-04): só aparece depois que o adm libera (p.moodCliente) */
+  function moodCliHTML(){
+    var cli=p.clienteId?St.get("clientes",p.clienteId):null,eq=(p.equipe||[]).map(function(i){return (St.get("equipe",i)||{}).nome;}).filter(Boolean);
+    var quem=[cli?esc(cli.nome||"o cliente"):"",eq.length?"a equipe ("+esc(eq.join(", "))+")":""].filter(Boolean);
+    if(!quem.length)return '<p class="nota">'+ik("clientes")+'Esta produção ainda não tem cliente nem equipe. Escolha na produção para liberar o moodboard.</p>';
+    var txt=quem.join(" e "),aviso=!cli||S.clienteLiberado(cli)?'':'<p class="nota">'+esc(cli.nome||"O cliente")+' ainda não tem acesso à área do cliente: libere em <a class="lnk" href="#adm/clientes">Clientes</a>.</p>';
+    return p.moodCliente?
+      '<p><span class="tag tag--pil" style="--c:#3E6B48">liberado</span> O moodboard aparece para <b>'+txt+'</b>, na produção.</p>'+aviso+
+        '<div class="acoes"><button type="button" class="btn btn--linha" data-mood-cli="0">'+ik("fechar")+'Tirar o acesso</button></div>':
+      '<p class="nota">Só você vê este moodboard. Ao liberar, ele aparece para '+txt+'.</p>'+aviso+
+        '<div class="acoes"><button type="button" class="btn btn--escuro" data-mood-cli="1">'+ik("chave")+'Liberar para '+(cli&&eq.length?'cliente e equipe':cli?'o cliente':'a equipe')+'</button></div>';
+  }
+  m.innerHTML=cab("Moodboard",esc(p.titulo||"Produção")+" · composição com as referências e uma página por ambiente, com a paleta de cores tirada das imagens.",
+      refs.length?'<div class="acoes"><a class="btn btn--linha" href="#adm/producao/'+esc(id)+'">'+ik("referencias")+'Trocar referências</a>'+(refs.length>1?'<button type="button" class="btn btn--linha" data-jpg disabled>'+ik("baixar")+'Baixar composição (JPG)</button>':'')+'<button type="button" class="btn btn--escuro" data-pdf disabled>'+ik("baixar")+'Baixar PDF</button></div>':'',["#adm/producao/"+id,"Produção"])+
+    (refs.length?'<div class="mood-ed"><label class="f">Texto do moodboard (opcional)<textarea data-mood-txt maxlength="360" placeholder="Ex.: atmosfera natural e acolhedora, com madeira, linho e tons de areia.">'+esc(p.moodTexto||"")+'</textarea><small>Aparece em todas as páginas, abaixo do nome da produção.</small></label>'+
+        '<section class="mood-cli"><h2>'+ik("clientes")+'Cliente e equipe</h2><div id="mood-cli">'+moodCliHTML()+'</div></section></div>'+
+      '<div class="slides" id="mood-prev"><p class="vazio-sis">Montando o moodboard…</p></div>':
+     '<p class="vazio-sis">Nenhuma referência escolhida nesta produção. <a class="lnk" href="#adm/producao/'+esc(id)+'">Escolha as referências na produção</a>.</p>');
+  if(!refs.length)return;
+  function desenhar(){dados.texto=String(p.moodTexto||"").trim();$("#mood-prev",m).innerHTML=S.moodboardHTML(dados);}
+  montarMood(p,refs).then(function(d){
+    if(!d.paginas.length){$("#mood-prev",m).innerHTML='<p class="vazio-sis">Não foi possível abrir as imagens. Recarregue a página e tente de novo.</p>';return;}
+    dados=d;desenhar();$("[data-pdf]",m).disabled=false;var j=$("[data-jpg]",m);if(j){if(d.comp.fotos.length>1)j.disabled=false;else j.remove();}
+  },function(e){if(window.console)console.warn("Moodboard",e);$("#mood-prev",m).innerHTML='<p class="vazio-sis">Não foi possível montar o moodboard. Recarregue a página e tente de novo.</p>';});
+  var gravar=S.debounce(function(){var c=St.copia("producoes",id);if(!c)return;delete c.id;c.moodTexto=p.moodTexto;St.salvar("producoes",id,c).catch(S.erroGravar);},800);
+  $("[data-mood-txt]",m).addEventListener("input",function(e){p.moodTexto=String(e.target.value).slice(0,360);if(dados)desenhar();gravar();});
+  $("[data-pdf]",m).addEventListener("click",function(){var b=this;if(!dados)return;b.disabled=true;dados.texto=String(p.moodTexto||"").trim();S.moodboardPDF(dados).then(function(){b.disabled=false;});});
+  var bj=$("[data-jpg]",m);if(bj)bj.addEventListener("click",function(){var b=this;if(!dados)return;b.disabled=true;S.composicaoJPG(dados).then(function(){b.disabled=false;});});
+  $("#mood-cli",m).addEventListener("click",function(e){
+    var b=e.target.closest("[data-mood-cli]");if(!b)return;
+    var sim=b.getAttribute("data-mood-cli")==="1",cli=p.clienteId?St.get("clientes",p.clienteId):null,temEq=(p.equipe||[]).length>0;
+    var quem=cli&&temEq?(cli.nome||"o cliente")+" e a equipe":cli?(cli.nome||"o cliente"):"a equipe";
+    (sim?S.confirmar({titulo:"Liberar o moodboard para "+quem+"?",texto:(cli?"Na área do cliente":"")+(cli&&temEq?" e para a equipe desta produção":temEq?"Para a equipe desta produção":"")+" aparecem as imagens, as legendas, os fornecedores e o texto, com o PDF e a imagem da composição para baixar. As mudanças que você fizer depois também aparecem.",ok:"Liberar"}):Promise.resolve(true)).then(function(ok){
+      if(!ok)return;
+      var c=St.copia("producoes",id);if(!c)return;delete c.id;c.moodCliente=sim;b.disabled=true;
+      St.salvar("producoes",id,c).then(function(){p.moodCliente=sim;$("#mood-cli",m).innerHTML=moodCliHTML();S.toast(sim?"Moodboard liberado para "+quem+".":"Só você vê o moodboard agora.");},function(er){b.disabled=false;S.erroGravar(er);});
+    });
+  });
 }};
 
 /* ================= TAREFAS ================= */
