@@ -168,6 +168,8 @@ a.kpi:hover .kpi__chip{color:var(--tinta);border-color:var(--tinta)}
 .sis-link__url{flex-basis:100%;padding-top:var(--s-16);border-top:1px solid var(--borda-card);overflow-wrap:anywhere}
 
 /* Financeiro: recebimento avulso */
+.rec-box{margin-top:var(--s-16);padding-top:var(--s-16);border-top:1px solid var(--linha)}
+.rec-box .nota{margin-top:var(--s-12)}
 .sis-avulso{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-12) var(--s-16);margin-top:var(--s-16);padding-top:var(--s-24);border-top:1px solid var(--linha)}
 .sis-avulso [data-csv]{margin-left:auto}
 
@@ -596,6 +598,7 @@ a.lnk > .ik:first-child{width:14px;height:14px;margin:-3px 6px 0 0;vertical-alig
 .folha mark{background:#F3E8CF;color:#7A5A1E;padding:0 3px}
 .folha .assin{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:40px;text-align:center}
 .folha .assin span{display:block;border-top:1px solid var(--doc-tinta);padding-top:6px;margin-top:40px}
+.folha .assin--um{grid-template-columns:minmax(0,300px);justify-content:center} /* recibo: uma assinatura, centrada */
 .folha .anexo{margin-top:26px;padding-top:12px;border-top:1px solid var(--linha)}
 .folha .sub{margin:14px 0 4px}
 .folha .li{position:relative;padding-left:1.4em;margin-bottom:4px;text-align:left}

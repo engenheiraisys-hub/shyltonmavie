@@ -1446,11 +1446,30 @@ function rtLembreteHTML(id,f){
     "Lembrete ao fornecedor: <b>"+esc(nome)+"</b> · "+esc(em)+"."+(pend?" <b>Envio pedido; sai em até 10 minutos.</b>":ult?" Último envio em "+esc(quandoBR(ult))+".":"");
   return '<div data-rt-box style="margin-bottom:var(--s-16)"><p class="nota">'+txt+'</p>'+(em?'<div class="acoes" style="margin-top:var(--s-12)"><button type="button" class="btn btn--linha" data-rt-lembrete'+(pend?' disabled':'')+'>'+ik("email")+'Enviar lembrete ao fornecedor</button></div>':'')+'</div>';
 }
+/* Recibo de pagamento em PDF (2026-12-17, pedido da Isys): entrada paga → "Salvar e gerar recibo (PDF)", para enviar ao cliente.
+   Número na mesma série do recibo por e-mail (2026-001…), gravado em reciboNum; se o recibo for por e-mail depois, a função usa o mesmo número. */
+function proxRecibo(){
+  var ano=S.hoje().slice(0,4),seq=0;
+  function ver(n){n=String(n||"");if(n.indexOf(ano+"-")===0)seq=Math.max(seq,+n.split("-")[1]||0);}
+  St.list("lembretes").forEach(function(l){if(l.id.indexOf("recibo-")===0)ver(l.num);});
+  St.list("financeiro").forEach(function(f){ver(f.reciboNum);});
+  return ano+"-"+String(seq+1).padStart(3,"0");
+}
+function dadosRecibo(f){
+  var k=S.cfg().contratado||{},ct=f.contratoId?St.get("contratos",f.contratoId):null,c=(ct&&ct.campos)||{};
+  var cli=ct&&ct.clienteId?St.get("clientes",ct.clienteId):null,pa=f.parceiroId?St.get("parceiros",f.parceiroId):null;
+  var pg=String(f.pagador||"").trim(),np=pa?nomeParceiro(f.parceiroId):"";
+  var de=cli&&cli.nome?cli.nome:pg||np,doc=cli&&cli.nome?(cli.doc?(S.ehPJ(cli.tipo)?"CNPJ ":"CPF ")+cli.doc:""):(pa&&pa.cnpj&&(!pg||pg===np)?"CNPJ "+pa.cnpj:"");
+  var rot=f.parcGrupo?"parcela "+f.parcela+" de "+f.parcelas:/^sinal/i.test(f.descricao||"")?"sinal":/^saldo/i.test(f.descricao||"")?"saldo":"pagamento";
+  var ref=ct?(f.parcGrupo?"à ":"ao ")+rot+" do contrato nº "+ct.num+(c.ambientes?" ("+c.ambientes+")":""):"a "+String(f.descricao||"serviços prestados").trim();
+  return {num:f.reciboNum,valor:num(f.valor),de:de,docDe:doc,referente:ref,forma:f.forma||"PIX",data:f.pagoEm?S.isoLocal(new Date(f.pagoEm)):f.data,
+    cidade:c.cidade||S.cfg().contrato.cidade||String(k.cidade||"").replace(/\s*\/\s*brasil\s*$/i,""),pj:false,emitente:k.nome,docEmitente:""}; /* recibo do Financeiro: só o nome do Shylton, sem CPF/CNPJ (pedido da Isys, 2026-12-17) */
+}
 function modalFin(id,tipo){
   var f=id?St.copia("financeiro",id):{tipo:tipo||"entrada",data:S.hoje(),status:tipo==="saida"?"pago":"pendente",forma:"PIX",categoria:tipo==="saida"?"Materiais de produção":"Produção"};
   f.categoria=catFin(f.categoria);
   var cons=[["","— nenhum —"]].concat(St.list("contratos").map(function(c){return [c.id,c.num+" · "+(nomeCliente(c.clienteId)||"")];}));
-  var ehParc=!!f.parcGrupo,par=null;
+  var ehParc=!!f.parcGrupo,par=null,querRec=false;
   var cs=[{k:"tipo",r:"Tipo",t:"select",o:[["entrada","Entrada"],["saida","Saída"]]},{k:"data",r:"Data",t:"date",req:1},
       {k:"descricao",r:"Descrição",req:1,full:1},{k:"categoria",r:"Categoria",t:"select",o:CATS_FIN},{k:"valor",r:"Valor (R$)",t:"money",req:1}];
   /* Parcelado (pedido da Isys, 2026-11-23, ex.: RT em 6x): valor total + número de parcelas + 1ª cobrança → lista de parcelas editável */
@@ -1470,7 +1489,13 @@ function modalFin(id,tipo){
     antes:(ehParc?'<p class="nota" style="margin-bottom:var(--s-16)"><b>Parcela '+esc(f.parcela)+' de '+esc(f.parcelas)+'.</b> As mudanças valem só para esta parcela.</p>':'')+
       (rec?'<p class="nota" style="margin-bottom:var(--s-16)">Recibo nº '+esc(rec.num)+' enviado ao cliente em '+esc(S.dataBR(String(rec.enviadoEm||"").slice(0,10)))+'.</p>':'')+
       (ehRTpend?rtLembreteHTML(id,f):''),
+    depois:'<div class="rec-box" data-rec-box hidden><button type="button" class="btn btn--linha" data-recibo>'+ik("baixar")+'Salvar e gerar recibo (PDF)</button>'+
+      '<p class="nota">'+(f.reciboNum?'Recibo nº '+esc(f.reciboNum)+' já emitido; gerar de novo baixa o mesmo número, com os dados atuais.':'Para enviar ao cliente pelo WhatsApp ou e-mail. A numeração segue a dos recibos por e-mail.')+'</p></div>',
     aoAbrir:function(d){if(!ehParc)par=ligarParcelas(d);
+      var rb=$("[data-rec-box]",d);
+      function verRec(){var g=function(k){var e=$('[data-k="'+k+'"]',d);return !e?"":e.type==="checkbox"?e.checked:e.value;};rb.hidden=!(g("tipo")==="entrada"&&g("status")==="pago"&&!g("parcelado"));}
+      d.addEventListener("change",verRec);verRec();
+      $("[data-recibo]",d).addEventListener("click",function(){querRec=true;$("[data-salvar]",d).click();querRec=false;});
       var sp=$('[data-k="parceiroId"]',d),pg=$('[data-k="pagador"]',d),pgAuto=false;
       if(sp&&pg)sp.addEventListener("change",function(){var n=sp.value?nomeParceiro(sp.value):"";if(n&&(!pg.value||pgAuto)){pg.value=n;pgAuto=true;}else if(!n&&pgAuto){pg.value="";pgAuto=false;}});
       if(pg)pg.addEventListener("input",function(){pgAuto=false;});
@@ -1496,14 +1521,17 @@ function modalFin(id,tipo){
         /* pagoEm = quando virou Pago (data do recibo); enviarRecibo só fica em entrada de contrato paga */
         if(corpo.status!=="pago")delete corpo.pagoEm;else if(!pagoAntes||(corpo.enviarRecibo&&!corpo.pagoEm))corpo.pagoEm=S.agoraISO();
         if(!(corpo.enviarRecibo&&corpo.status==="pago"&&corpo.tipo==="entrada"&&corpo.contratoId&&corpo.categoria!=="RT / comissão"))delete corpo.enviarRecibo;
-        return St.salvar("financeiro",id||null,corpo).then(function(){S.toast("Lançamento salvo.");});}
+        var gerarRec=querRec&&corpo.tipo==="entrada"&&corpo.status==="pago";
+        if(gerarRec&&!corpo.reciboNum)corpo.reciboNum=rec&&rec.num?rec.num:proxRecibo();
+        return St.salvar("financeiro",id||null,corpo).then(function(){S.toast(gerarRec?"Lançamento salvo. Gerando o recibo nº "+corpo.reciboNum+"…":"Lançamento salvo.");
+          if(gerarRec)S.reciboPDF(dadosRecibo(corpo)).catch(function(e){if(window.console)console.error(e);S.toast("Não foi possível gerar o PDF do recibo.");});});}
       var ls=par.linhas(),n=ls.length;
       if(n<2){S.toast("Informe de 2 a 60 parcelas.");return false;}
       if(ls.some(function(l){return !l.data||!(num(l.valor)>0);})){S.toast("Confira a data e o valor de cada parcela.");return false;}
       /* cada parcela é um lançamento; o que já existia vira a 1ª (mesmo id) */
       var g=S.uid(),fila=ls.map(function(l,i){
         var c=Object.assign({},f,v,{data:l.data,valor:num(l.valor),status:l.status,descricao:v.descricao+" ("+(i+1)+"/"+n+")",parcGrupo:g,parcela:i+1,parcelas:n});
-        delete c.id;c.avulso=c.tipo==="entrada"&&!c.contratoId&&!c.producaoId&&!c.parceiroId;if(!(i===0&&id))c.criadoEm=S.agoraISO();
+        delete c.id;if(i)delete c.reciboNum;c.avulso=c.tipo==="entrada"&&!c.contratoId&&!c.producaoId&&!c.parceiroId;if(!(i===0&&id))c.criadoEm=S.agoraISO();
         return [i===0?id||null:null,c];
       });
       return fila.reduce(function(q,x){return q.then(function(){return St.salvar("financeiro",x[0],x[1]);});},Promise.resolve()).then(function(){S.toast(n+" parcelas salvas.");});
@@ -1606,7 +1634,7 @@ M.financeiro={render:function(m,id,vista){
       {r:"Situação",v:function(f){var s=stFin(f);return '<span class="tag tag--pil" style="--c:'+s[1]+'">'+s[0]+'</span>';}}
     ],atual,todos.length?"Nenhum lançamento nesse filtro.":"Ainda não há lançamentos. Use + Entrada, − Saída, ou marque um contrato como Assinado.",function(f){return stFin(f)[1];});
   };
-  if(!carregando($("#sis-lista",m),vista,["financeiro","contratos","clientes","parceiros"]))vista.atualizar();
+  if(!carregando($("#sis-lista",m),vista,["financeiro","contratos","clientes","parceiros","lembretes","config"]))vista.atualizar();
 }};
 
 /* ================= CALENDÁRIO ================= */

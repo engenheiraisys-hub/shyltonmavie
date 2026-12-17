@@ -1003,6 +1003,23 @@ function programacaoPDF(r){
   var nome=String(r.cliente||r.titulo||"Produção").toUpperCase()+" - PROGRAMAÇÃO DA PRODUÇÃO - SHYLTON MAVIE - "+String(r.data||S.hoje()).split("-").reverse().join("");
   return folhasPDF(programacaoHTML(r),nome,"Gerando a programação…");
 }
+/* Recibo de pagamento em PDF (2026-12-17, pedido da Isys): o mesmo texto do recibo por e-mail, para baixar e enviar.
+   r = {num, valor, de, docDe, referente ("ao sinal do contrato nº…"), forma, data (iso do pagamento), cidade, pj, emitente, docEmitente} */
+function reciboHTML(r){
+  var d=r.data||S.hoje();
+  return '<div class="marca">'+SIMB_V+'<span>'+esc(NOME)+'</span></div>'+
+    '<h1>RECIBO DE PAGAMENTO</h1>'+
+    '<p class="centro">Recibo nº '+esc(r.num)+'</p>'+
+    '<div class="rs-total"><span class="rs-rot">VALOR RECEBIDO</span><b>'+brlRes(r.valor)+'</b><small>'+esc("Pagamento por "+(r.forma||"PIX"))+'</small></div>'+
+    '<p>'+(r.pj?"Recebemos":"Recebi")+' de <b>'+esc(r.de||"—")+'</b>'+(r.docDe?", "+esc(r.docDe):"")+', a importância de <b>'+esc(S.brl(r.valor))+'</b> ('+esc(S.extenso(r.valor))+'), referente '+esc(r.referente)+', paga por '+esc(r.forma||"PIX")+' em '+esc(S.dataBR(d))+'.</p>'+
+    '<p>'+esc((r.cidade?r.cidade+", ":"")+S.dataExtenso(d))+'.</p>'+
+    '<div class="assin assin--um"><div><span>'+esc(r.emitente||NOME)+(r.docEmitente?'<br>'+esc(r.docEmitente):'')+'</span></div></div>'+
+    '<p class="rs-nota">Recibo emitido eletronicamente; vale como comprovante de pagamento.</p>';
+}
+function reciboPDF(r){
+  var nome=String(r.de||"Cliente").toUpperCase()+" - RECIBO "+r.num+" - SHYLTON MAVIE - "+String(r.data||S.hoje()).split("-").reverse().join("");
+  return folhasPDF(reciboHTML(r),nome,"Gerando o recibo…");
+}
 
 /* ================= REVISÃO JURÍDICA DO CONTRATO BASE ================= */
 var REVISAO=[
@@ -1158,6 +1175,6 @@ Object.assign(S,{slidesHTML:slidesHTML,propostaPDF:propostaPDF,imprimirProposta:
   moodboardHTML:moodboardHTML,moodboardPDF:moodboardPDF,composicaoJPG:composicaoJPG,paletaDe:paletaDe,
   contratoHTML:contratoHTML,contratoDocx:contratoDocx,contratoPDF:contratoPDF,textoDoBloco:textoDoBloco,textoContrato:textoContrato,
   modeloContrato:function(){return MODELO.map(function(b){return {t:b[0],tpl:b[1]};});},
-  lerOrcamento:lerOrcamento,catItem:catItem,CATS_ORC:CATS_ORC,CAT_DO_PARC:CAT_DO_PARC,resumoOrcPDF:resumoOrcPDF,resumoHTML:resumoHTML,progEventos:progEventos,programacaoHTML:programacaoHTML,programacaoPDF:programacaoPDF,_orc:{lerTexto:lerTextoOrc},faltando:faltando,enderecoCli:enderecoCli,localProposta:localProposta,localContrato:localContrato,faltaCliente:faltaCliente,revisaoHTML:revisaoHTML,REVISAO:REVISAO,nomeArq:nomeArq,
+  lerOrcamento:lerOrcamento,catItem:catItem,CATS_ORC:CATS_ORC,CAT_DO_PARC:CAT_DO_PARC,resumoOrcPDF:resumoOrcPDF,resumoHTML:resumoHTML,progEventos:progEventos,programacaoHTML:programacaoHTML,programacaoPDF:programacaoPDF,reciboHTML:reciboHTML,reciboPDF:reciboPDF,kPJ:kPJ,_orc:{lerTexto:lerTextoOrc},faltando:faltando,enderecoCli:enderecoCli,localProposta:localProposta,localContrato:localContrato,faltaCliente:faltaCliente,revisaoHTML:revisaoHTML,REVISAO:REVISAO,nomeArq:nomeArq,
   _docx:{partes:partesDocx,marcaPNG:marcaPNG,zip:zip}});
 })();
